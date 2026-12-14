@@ -15,7 +15,16 @@ async function getAccessToken(env: Env): Promise<string> {
       refresh_token: env.SPOTIFY_REFRESH_TOKEN,
     }),
   });
-  const data = (await res.json()) as { access_token: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  };
+  if (!res.ok || !data.access_token) {
+    throw new Error(
+      `spotify refresh failed: HTTP ${res.status} ${data.error ?? ""} ${data.error_description ?? ""}`.trim()
+    );
+  }
   return data.access_token;
 }
 
@@ -31,7 +40,9 @@ export async function handleNowPlaying(_request: Request, env: Env): Promise<Res
       headers: { Authorization: `Bearer ${token}` },
     });
 
-    if (res.status === 204 || res.status > 400) {
+    if (res.status === 204) return json({ isPlaying: false });
+    if (!res.ok) {
+      console.error(`spotify currently-playing failed: HTTP ${res.status} ${await res.text()}`);
       return json({ isPlaying: false });
     }
 
@@ -50,7 +61,8 @@ export async function handleNowPlaying(_request: Request, env: Env): Promise<Res
       songUrl: data.item.external_urls.spotify,
       progress: Math.round((data.progress_ms / data.item.duration_ms) * 100),
     });
-  } catch {
+  } catch (e) {
+    console.error("now-playing failed:", e instanceof Error ? e.message : String(e));
     return json({ isPlaying: false });
   }
 }
