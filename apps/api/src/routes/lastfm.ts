@@ -4,7 +4,33 @@ import { getSpotifyToken } from "../lib/metadata";
 const BASE = "https://ws.audioscrobbler.com/2.0/";
 const PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f";
 const CACHE_KEY = "lastfm:stats";
+const LAST_GOOD_KEY = "lastfm:stats:last-good";
+const FAILURE_KEY = "lastfm:stats:failure";
 const CACHE_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+const FAILURE_TTL_SECONDS = 5 * 60; // back off from last.fm after an error
+
+async function lastfmCall(params: Record<string, string>, env: Env): Promise<any> {
+  const qs = new URLSearchParams({
+    ...params,
+    user: env.LASTFM_USER?.trim() ?? "",
+    api_key: env.LASTFM_API_KEY?.trim() ?? "",
+    format: "json",
+  });
+  const res = await fetch(`${BASE}?${qs}`, {
+    headers: { "User-Agent": "mikka.link/1.0" },
+  });
+  const text = await res.text();
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`last.fm ${params.method}: HTTP ${res.status}, non-JSON body: ${text.slice(0, 200)}`);
+  }
+  if (!res.ok || data?.error) {
+    throw new Error(`last.fm ${params.method}: HTTP ${res.status}, error ${data?.error}: ${data?.message}`);
+  }
+  return data;
+}
 
 function bestImage(images: any[]): string {
   if (!Array.isArray(images)) return "";
@@ -41,20 +67,16 @@ async function resolveArtistImage(artistName: string, env: Env): Promise<string>
 }
 
 async function fetchFresh(env: Env) {
-  const [userRes, topTrackRes, topArtistRes] = await Promise.all([
-    fetch(`${BASE}?method=user.getinfo&user=${env.LASTFM_USER}&api_key=${env.LASTFM_API_KEY}&format=json`),
-    fetch(`${BASE}?method=user.gettoptracks&user=${env.LASTFM_USER}&api_key=${env.LASTFM_API_KEY}&format=json&period=7day&limit=1`),
-    fetch(`${BASE}?method=user.gettopartists&user=${env.LASTFM_USER}&api_key=${env.LASTFM_API_KEY}&format=json&period=7day&limit=1`),
-  ]);
-
+  // Since 2026-12-01 Last.fm returns error 33 ("Pro Required") for these read
+  // methods unless the API key owner has an active Pro subscription.
   const [userData, topTrackData, topArtistData] = await Promise.all([
-    userRes.json() as Promise<any>,
-    topTrackRes.json() as Promise<any>,
-    topArtistRes.json() as Promise<any>,
+    lastfmCall({ method: "user.getinfo" }, env),
+    lastfmCall({ method: "user.gettoptracks", period: "7day", limit: "1" }, env),
+    lastfmCall({ method: "user.gettopartists", period: "7day", limit: "1" }, env),
   ]);
 
   const u = userData.user;
-  const user = u ? { totalScrobbles: Number(u.playcount).toLocaleString() } : null;
+  const user = u ? { totalScrobbles: Number(u.playcount).toLocaleString("en-US") } : null;
 
   const rawTrack = topTrackData.toptracks?.track?.[0] ?? null;
   const rawArtist = topArtistData.topartists?.artist?.[0] ?? null;
@@ -102,10 +124,24 @@ export async function handleLastFm(_request: Request, env: Env): Promise<Respons
     const cached = await env.ALBUMS.get(CACHE_KEY);
     if (cached) return json(JSON.parse(cached));
 
+    const recentFailure = await env.ALBUMS.get(FAILURE_KEY);
+    if (recentFailure) throw new Error(recentFailure);
+
     const data = await fetchFresh(env);
-    await env.ALBUMS.put(CACHE_KEY, JSON.stringify(data), { expirationTtl: CACHE_TTL_SECONDS });
+    if (!data.user) throw new Error("last.fm returned no user data");
+    const body = JSON.stringify(data);
+    await Promise.all([
+      env.ALBUMS.put(CACHE_KEY, body, { expirationTtl: CACHE_TTL_SECONDS }),
+      env.ALBUMS.put(LAST_GOOD_KEY, body),
+    ]);
     return json(data);
   } catch (e) {
-    return json({ error: String(e) }, 500);
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("lastfm fetch failed:", message);
+    await env.ALBUMS.put(FAILURE_KEY, message, { expirationTtl: FAILURE_TTL_SECONDS }).catch(() => {});
+    // Serve the last good payload instead of caching an empty one.
+    const lastGood = await env.ALBUMS.get(LAST_GOOD_KEY).catch(() => null);
+    if (lastGood) return json(JSON.parse(lastGood));
+    return json({ user: null, topTrack: null, topArtist: null, error: message }, 502);
   }
 }

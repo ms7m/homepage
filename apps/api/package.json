@@ -12,9 +12,9 @@
     "marked": "^17.0.4"
   },
   "devDependencies": {
-    "@mikka/typescript-config": "workspace:*",
     "@cloudflare/workers-types": "^4.20250109.0",
+    "@mikka/typescript-config": "workspace:*",
     "typescript": "^5.7.3",
-    "wrangler": "^3.109.3"
+    "wrangler": "^4.173.1"
   }
 }
