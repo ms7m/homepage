@@ -437,6 +437,14 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Same paint as <body>. .canvas is a fixed-position stacking context, so the
+     logo's mix-blend-mode only sees pixels painted inside it; without an opaque
+     background here, empty areas would blend against transparency. */
+  background-color: hsl(var(--background));
+  background-image:
+    linear-gradient(hsl(var(--border) / var(--grid-opacity)) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--border) / var(--grid-opacity)) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
   cursor: url("/cursors/Normal Select.cur"), grab;
   overscroll-behavior: none;
   touch-action: none;
@@ -478,7 +486,9 @@ onUnmounted(() => {
   letter-spacing: -0.03em;
   pointer-events: none;
   user-select: none;
-  color: hsl(var(--foreground));
+  /* White + difference = exact per-pixel inverse of whatever is underneath. */
+  color: #fff;
+  mix-blend-mode: difference;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -489,7 +499,8 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 0.65rem;
   letter-spacing: 0.06em;
-  color: hsl(var(--muted-foreground));
+  color: #fff;
+  opacity: 0.6;
   line-height: 1;
 }
 
