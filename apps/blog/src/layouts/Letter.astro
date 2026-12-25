@@ -36,7 +36,14 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
     <title>{title}</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicons/01.png" id="favicon" />
+    <!-- Favicon: a circle cut from one of the 20 hand collages, picked per page load -->
+    <script is:inline>
+      (function() {
+        var n = String(Math.floor(Math.random() * 20) + 1).padStart(2, "0");
+        document.getElementById("favicon").href = "/favicons/" + n + ".png";
+      })();
+    </script>
     {unlisted && <meta name="robots" content="noindex, nofollow, noarchive" />}
   </head>
   <body>
