@@ -22,6 +22,7 @@ const posts = defineCollection({
         handle: z.string(),
         text: z.string(),
         date: z.coerce.date(),
+        images: z.array(z.string()).default([]),
       })
       .optional(),
   }),

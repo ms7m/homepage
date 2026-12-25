@@ -7,7 +7,14 @@ import "@fontsource-variable/inter";
 interface Props {
   title: string;
   unlisted?: boolean;
-  tweet?: { url: string; author: string; handle: string; text: string; date: Date };
+  tweet?: {
+    url: string;
+    author: string;
+    handle: string;
+    text: string;
+    date: Date;
+    images: string[];
+  };
 }
 
 const { title, unlisted = false, tweet } = Astro.props;
@@ -36,22 +43,70 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
         <slot />
       </div>
       {tweet && (
-        <a class="tweet-card" href={tweet.url} target="_blank" rel="noopener noreferrer">
-          <span class="tweet-head">
+        <figure class="tweet-card">
+          <a class="tweet-head" href={tweet.url} target="_blank" rel="noopener noreferrer">
             <span class="tweet-author">{tweet.author}</span>
             <span class="tweet-handle">@{tweet.handle}</span>
             <svg class="tweet-logo" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
             </svg>
-          </span>
-          <span class="tweet-text">{tweet.text}</span>
-          <span class="tweet-foot">
+          </a>
+          <p class="tweet-text">{tweet.text}</p>
+          {tweet.images.length > 0 && (
+            <div class="slideshow" data-slideshow>
+              <div class="slides" tabindex="0" aria-label={`Photos, ${tweet.images.length} total`}>
+                {tweet.images.map((src, i) => (
+                  <div class="slide">
+                    <img
+                      src={src}
+                      alt={`Photo ${i + 1} of ${tweet.images.length}`}
+                      loading={i < 2 ? "eager" : "lazy"}
+                      decoding="async"
+                      draggable="false"
+                    />
+                  </div>
+                ))}
+              </div>
+              {tweet.images.length > 1 && (
+                <div class="slide-controls">
+                  <button type="button" class="slide-btn" data-prev aria-label="Previous photo">‹</button>
+                  <span class="slide-count" aria-live="polite"><span data-index>1</span> / {tweet.images.length}</span>
+                  <button type="button" class="slide-btn" data-next aria-label="Next photo">›</button>
+                </div>
+              )}
+            </div>
+          )}
+          <figcaption class="tweet-foot">
             <time datetime={tweet.date.toISOString()}>{tweetDate}</time>
-            <span class="tweet-cta">View on X ↗</span>
-          </span>
-        </a>
+            <a class="tweet-cta" href={tweet.url} target="_blank" rel="noopener noreferrer">View on X ↗</a>
+          </figcaption>
+        </figure>
       )}
     </main>
+    <script>
+      for (const root of document.querySelectorAll<HTMLElement>("[data-slideshow]")) {
+        const track = root.querySelector<HTMLElement>(".slides")!;
+        const slides = Array.from(track.children) as HTMLElement[];
+        const indexEl = root.querySelector<HTMLElement>("[data-index]");
+        const prev = root.querySelector<HTMLButtonElement>("[data-prev]");
+        const next = root.querySelector<HTMLButtonElement>("[data-next]");
+        const current = () => Math.round(track.scrollLeft / track.clientWidth);
+        const go = (i: number) => {
+          const n = (i + slides.length) % slides.length;
+          track.scrollTo({ left: n * track.clientWidth, behavior: "smooth" });
+        };
+        const sync = () => {
+          if (indexEl) indexEl.textContent = String(current() + 1);
+        };
+        prev?.addEventListener("click", () => go(current() - 1));
+        next?.addEventListener("click", () => go(current() + 1));
+        track.addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
+        track.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft") { e.preventDefault(); go(current() - 1); }
+          if (e.key === "ArrowRight") { e.preventDefault(); go(current() + 1); }
+        });
+      }
+    </script>
   </body>
 </html>
 
@@ -75,10 +130,22 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
      .letter-page and overrides the grid explicitly. */
   html.letter-page body {
     margin: 0;
-    background: #fff;
+    background: transparent;
     background-image: none;
     color: #0a0a0a;
     font-family: "Inter Variable", system-ui, -apple-system, sans-serif;
+  }
+
+  /* Very faint paper texture, fixed so it doesn't tile while scrolling. */
+  html.letter-page body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: url("/lyss/paper.jpg") center / cover no-repeat;
+    filter: grayscale(1);
+    opacity: 0.28;
+    pointer-events: none;
   }
 
   .letter-page main {
@@ -116,27 +183,26 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   .letter-page .tweet-card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin-top: 56px;
+    gap: 12px;
+    margin: 56px 0 0;
     padding: 20px 22px;
     border: 1px solid #e5e5e5;
     border-radius: 14px;
     background: #fff;
     color: #0a0a0a;
+  }
+
+  .letter-page .tweet-card a {
+    color: inherit;
     text-decoration: none;
-    transition:
-      border-color 0.15s ease,
-      background-color 0.15s ease;
   }
 
-  .letter-page .tweet-card:hover {
-    border-color: #d4d4d4;
-    background: #fafafa;
-  }
-
-  .letter-page .tweet-card:focus-visible {
+  .letter-page .tweet-card a:focus-visible,
+  .letter-page .slides:focus-visible,
+  .letter-page .slide-btn:focus-visible {
     outline: 2px solid #0a0a0a;
     outline-offset: 3px;
+    border-radius: 6px;
   }
 
   .letter-page .tweet-head {
@@ -163,8 +229,85 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   }
 
   .letter-page .tweet-text {
+    margin: 0;
     font-size: 1.0625rem;
     line-height: 1.5;
+  }
+
+  .letter-page .slideshow {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .letter-page .slides {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border-radius: 10px;
+    background: #f4f4f4;
+  }
+
+  .letter-page .slides::-webkit-scrollbar {
+    display: none;
+  }
+
+  .letter-page .slide {
+    flex: 0 0 100%;
+    height: clamp(300px, 70vw, 520px);
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    display: grid;
+    place-items: center;
+  }
+
+  .letter-page .slide img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+  }
+
+  .letter-page .slide-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-size: 0.8125rem;
+    color: #737373;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .letter-page .slide-btn {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0 0 2px;
+    border: 1px solid #e5e5e5;
+    border-radius: 999px;
+    background: #fff;
+    color: #0a0a0a;
+    font: inherit;
+    font-size: 1.125rem;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      transform 0.1s ease;
+  }
+
+  .letter-page .slide-btn:hover {
+    background: #fafafa;
+    border-color: #d4d4d4;
+  }
+
+  .letter-page .slide-btn:active {
+    transform: scale(0.94);
   }
 
   .letter-page .tweet-foot {
@@ -175,8 +318,17 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     color: #737373;
   }
 
-  .letter-page .tweet-card:hover .tweet-cta {
+  .letter-page .tweet-cta:hover {
     color: #0a0a0a;
+  }
+
+  /* Inline image used like an emoji inside letter text. */
+  .letter-page .emoji {
+    display: inline-block;
+    width: 1.15em;
+    height: 1.15em;
+    margin: 0 0.08em;
+    vertical-align: -0.2em;
   }
 
   @media (max-width: 600px) {
