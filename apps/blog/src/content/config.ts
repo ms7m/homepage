@@ -9,6 +9,8 @@ const posts = defineCollection({
     updatedDate: z.coerce.date().optional(),
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
+    // Built and reachable at its URL, but kept off the index and out of search engines.
+    unlisted: z.boolean().default(false),
   }),
 });
 

@@ -7,9 +7,10 @@ interface Props {
   description?: string;
   pubDate: Date;
   tags?: string[];
+  unlisted?: boolean;
 }
 
-const { title, description, pubDate, tags = [] } = Astro.props;
+const { title, description, pubDate, tags = [], unlisted = false } = Astro.props;
 const formattedDate = pubDate.toLocaleDateString("en-US", {
   year: "numeric",
   month: "long",
@@ -25,6 +26,7 @@ const formattedDate = pubDate.toLocaleDateString("en-US", {
     {description && <meta name="description" content={description} />}
     <title>{title} — mikka</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {unlisted && <meta name="robots" content="noindex, nofollow, noarchive" />}
     <meta property="og:type" content="article" />
     <meta property="og:url" content={Astro.url} />
     <meta property="og:site_name" content="mikka" />
