@@ -32,7 +32,7 @@ tweet:
 
 hola babes,
 
-I hope Paraguay is everything you hoped for and more. I’m so proud of you for being brave enough to do this. When you talked about it, the light in your eyes made me so fucking proud to see you take such a brave step. This year has been a wild ride, up and down. While we've gone through rough patches, I think I'm just so lucky to have a person like you in my life, someone I’m able to grow with, alongside the support of the people I love. Through all of it, **I’m just really grateful to have you in my life and to have the absolutely unique experience of getting to know you.**
+I hope Paraguay is everything you hoped for and more. I’m so proud of you for being brave enough to do this. When you talked about it, the light in your eyes made me so fucking proud to see you take such a brave step. This year has been a wild ride, up and down. While we've gone through rough patches, I think I'm just so lucky to have a person like you in my life, someone I’m able to grow with, alongside the support of the people I love. Through all of it, <strong class="squiggle">I’m just really grateful to have you in my life and to have the absolutely unique experience of getting to know you.</strong>
 
 I’m so sorry I couldn’t make it down for New Year’s, but I hope to come down soon! I know I've struggled with communication, but there isn't a time when I'm actively doing something beneficial for myself that I don't feel your fingerprints all over it. I hope I've done the same for you. I’m so ready for the time when we can finally be in the same room again! I wish you an amazing new year! <u class="rainbow-emphasis">Never stop being the person who can be an inspiration to everyone, and continue to spread your stupidly contagious optimism!</u>
 
