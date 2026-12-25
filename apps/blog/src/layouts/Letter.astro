@@ -322,8 +322,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     color: #0a0a0a;
   }
 
-  /* Rainbow, bold, underlined emphasis. The gradient fills the glyphs (clip
-     text) and a second copy draws the underline along each line's bottom. */
+  /* Rainbow, bold, underlined emphasis. Fallback: solid colour + underline. */
   .letter-page .rainbow-emphasis {
     --rainbow: linear-gradient(
       90deg,
@@ -335,6 +334,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
       #6366f1,
       #a21caf
     );
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='6' viewBox='0 0 20 6'%3E%3Cpath d='M0 3 Q5 0.5 10 3 T20 3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
     font-weight: 700;
     text-decoration: underline;
     text-decoration-thickness: 2px;
@@ -343,18 +343,52 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     color: #a21caf;
   }
 
-  @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  /* Rainbow text plus an animated rainbow squiggle. The outer <u> paints a
+     rainbow strip in its bottom padding and masks it to the wave shape (the
+     second mask layer keeps the content box, i.e. the text, visible); the
+     inner <span> carries the rainbow-filled glyphs. Both clone per line, so
+     each wrapped line gets its own full rainbow and squiggle. */
+  @supports ((background-clip: text) or (-webkit-background-clip: text)) and
+    ((mask-image: none) or (-webkit-mask-image: none)) {
     .letter-page .rainbow-emphasis {
       text-decoration: none;
-      color: transparent;
-      padding-bottom: 0.2em;
-      background:
-        var(--rainbow) 0 0 / 100% 100% no-repeat,
-        var(--rainbow) 0 100% / 100% 2px no-repeat;
-      -webkit-background-clip: text, border-box;
-      background-clip: text, border-box;
+      padding-bottom: 7px;
+      background: var(--rainbow) 0 100% / 100% 6px no-repeat;
+      -webkit-mask:
+        var(--wave) 0 100% / 20px 6px repeat-x,
+        linear-gradient(#000 0 0) content-box;
+      mask:
+        var(--wave) 0 100% / 20px 6px repeat-x,
+        linear-gradient(#000 0 0) content-box;
       -webkit-box-decoration-break: clone;
       box-decoration-break: clone;
+      animation: rainbow-squiggle 0.9s linear infinite;
+    }
+
+    .letter-page .rainbow-emphasis > span {
+      color: transparent;
+      background: var(--rainbow);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+  }
+
+  @keyframes rainbow-squiggle {
+    to {
+      -webkit-mask-position:
+        20px 100%,
+        0 0;
+      mask-position:
+        20px 100%,
+        0 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter-page .rainbow-emphasis {
+      animation: none;
     }
   }
 
