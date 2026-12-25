@@ -7,9 +7,16 @@ import "@fontsource-variable/inter";
 interface Props {
   title: string;
   unlisted?: boolean;
+  tweet?: { url: string; author: string; handle: string; text: string; date: Date };
 }
 
-const { title, unlisted = false } = Astro.props;
+const { title, unlisted = false, tweet } = Astro.props;
+const tweetDate = tweet?.date.toLocaleDateString("en-US", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  timeZone: "UTC",
+});
 ---
 
 <!doctype html>
@@ -28,6 +35,22 @@ const { title, unlisted = false } = Astro.props;
       <div class="letter">
         <slot />
       </div>
+      {tweet && (
+        <a class="tweet-card" href={tweet.url} target="_blank" rel="noopener noreferrer">
+          <span class="tweet-head">
+            <span class="tweet-author">{tweet.author}</span>
+            <span class="tweet-handle">@{tweet.handle}</span>
+            <svg class="tweet-logo" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+            </svg>
+          </span>
+          <span class="tweet-text">{tweet.text}</span>
+          <span class="tweet-foot">
+            <time datetime={tweet.date.toISOString()}>{tweetDate}</time>
+            <span class="tweet-cta">View on X ↗</span>
+          </span>
+        </a>
+      )}
     </main>
   </body>
 </html>
@@ -88,6 +111,72 @@ const { title, unlisted = false } = Astro.props;
 
   .letter-page .letter p:last-child {
     margin-bottom: 0;
+  }
+
+  .letter-page .tweet-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 56px;
+    padding: 20px 22px;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    background: #fff;
+    color: #0a0a0a;
+    text-decoration: none;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .letter-page .tweet-card:hover {
+    border-color: #d4d4d4;
+    background: #fafafa;
+  }
+
+  .letter-page .tweet-card:focus-visible {
+    outline: 2px solid #0a0a0a;
+    outline-offset: 3px;
+  }
+
+  .letter-page .tweet-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 0.9375rem;
+  }
+
+  .letter-page .tweet-author {
+    font-weight: 600;
+  }
+
+  .letter-page .tweet-handle {
+    color: #737373;
+  }
+
+  .letter-page .tweet-logo {
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    align-self: center;
+    fill: #0a0a0a;
+  }
+
+  .letter-page .tweet-text {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  .letter-page .tweet-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.8125rem;
+    color: #737373;
+  }
+
+  .letter-page .tweet-card:hover .tweet-cta {
+    color: #0a0a0a;
   }
 
   @media (max-width: 600px) {

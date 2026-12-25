@@ -3,6 +3,12 @@ title: "For Lyss"
 pubDate: 2026-12-25
 unlisted: true
 layout: letter
+tweet:
+  url: "https://x.com/ifuliedownhere/status/2135956533569880312"
+  author: "𝓚"
+  handle: "ifuliedownhere"
+  text: "It’s human nature"
+  date: 2026-12-24
 ---
 
 hola babes,

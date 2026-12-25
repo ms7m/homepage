@@ -13,6 +13,17 @@ const posts = defineCollection({
     unlisted: z.boolean().default(false),
     // "letter" renders with the minimal Letter layout (title + text only).
     layout: z.enum(["post", "letter"]).default("post"),
+    // Static link card for a tweet, shown at the end of a letter. Static on
+    // purpose: no X embed script, so visits aren't reported to X.
+    tweet: z
+      .object({
+        url: z.string().url(),
+        author: z.string(),
+        handle: z.string(),
+        text: z.string(),
+        date: z.coerce.date(),
+      })
+      .optional(),
   }),
 });
 
