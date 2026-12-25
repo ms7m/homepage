@@ -1,0 +1,98 @@
+---
+// Minimal, always-light layout for personal letters: just a title and the text.
+// No site header, metadata line, or footer.
+import "@fontsource/instrument-serif/400.css";
+import "@fontsource-variable/inter";
+
+interface Props {
+  title: string;
+  unlisted?: boolean;
+}
+
+const { title, unlisted = false } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" class="letter-page">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {unlisted && <meta name="robots" content="noindex, nofollow, noarchive" />}
+  </head>
+  <body>
+    <main>
+      <h1>{title}</h1>
+      <div class="letter">
+        <slot />
+      </div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  .letter-page *,
+  .letter-page *::before,
+  .letter-page *::after {
+    box-sizing: border-box;
+  }
+
+  html.letter-page {
+    background: #fff;
+    color: #0a0a0a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Every page of [...slug] gets both layouts' CSS (including the blog's
+     global.css grid and theme colours), so every rule here is scoped to
+     .letter-page and overrides the grid explicitly. */
+  html.letter-page body {
+    margin: 0;
+    background: #fff;
+    background-image: none;
+    color: #0a0a0a;
+    font-family: "Inter Variable", system-ui, -apple-system, sans-serif;
+  }
+
+  .letter-page main {
+    max-width: 704px;
+    margin: 0 auto;
+    padding: 96px 24px 120px;
+  }
+
+  .letter-page h1 {
+    margin: 0 0 40px;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-weight: 400;
+    font-size: clamp(2.5rem, 6vw, 3.25rem);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    color: #0a0a0a;
+    text-wrap: balance;
+  }
+
+  .letter-page .letter {
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: #404040;
+    text-wrap: pretty;
+  }
+
+  .letter-page .letter p {
+    margin: 0 0 1.25em;
+  }
+
+  .letter-page .letter p:last-child {
+    margin-bottom: 0;
+  }
+
+  @media (max-width: 600px) {
+    .letter-page main {
+      padding: 56px 20px 80px;
+    }
+  }
+</style>

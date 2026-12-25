@@ -11,6 +11,8 @@ const posts = defineCollection({
     draft: z.boolean().default(false),
     // Built and reachable at its URL, but kept off the index and out of search engines.
     unlisted: z.boolean().default(false),
+    // "letter" renders with the minimal Letter layout (title + text only).
+    layout: z.enum(["post", "letter"]).default("post"),
   }),
 });
 

@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import BlogPost from "../layouts/BlogPost.astro";
+import Letter from "../layouts/Letter.astro";
 
 export async function getStaticPaths() {
   const posts = await getCollection("posts");
@@ -16,6 +17,11 @@ const post = Astro.props;
 const { Content } = await post.render();
 ---
 
+{post.data.layout === "letter" ? (
+  <Letter title={post.data.title} unlisted={post.data.unlisted}>
+    <Content />
+  </Letter>
+) : (
 <BlogPost
   title={post.data.title}
   description={post.data.description}
@@ -25,3 +31,4 @@ const { Content } = await post.render();
 >
   <Content />
 </BlogPost>
+)}
