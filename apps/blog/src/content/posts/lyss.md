@@ -32,11 +32,11 @@ tweet:
 
 hola babes,
 
-I hope Paraguay is everything you hoped for and more. I’m so proud of you for being brave enough to take this leap. This year has been a wild ride, and through all of it, I’m just really grateful to have you in my life and to get to know you the way I do.
+I hope Paraguay is everything you hoped for and more. I’m so proud of you for being brave enough to do this. When you talked about it, the light in your eyes made me so fucking proud to see you take such a brave step. This year has been a wild ride, up and down. While we've gone through rough patches, I think I'm just so lucky to have a person like you in my life, someone I’m able to grow with, alongside the support of the people I love. Through all of it, I’m just really grateful to have you in my life and to have the absolutely unique experience of getting to know you.
 
-I’m so sorry I couldn’t make it down for New Year’s, but I’m already looking forward to finding a time to come visit soon, I wish you an amazing new year! Never stop being the person who can be an inspiration and stupidly contagious in optimism!
+I’m so sorry I couldn’t make it down for New Year’s, but I hope to come down soon! I know I've struggled with communication, but there isn't a time when I'm actively doing something beneficial for myself that I don't feel your fingerprints all over it. I hope I've done the same for you. I’m so ready for the time when we can finally be in the same room again! I wish you an amazing new year! <u class="rainbow-emphasis">Never stop being the person who can be an inspiration to everyone, and continue to spread your stupidly contagious optimism!</u>
 
-There is a few goodies here <img class="emoji" src="/lyss/smiley.svg" alt="🙂" /> to help you remind you about your New York era that helped shape you into a person that oozes a level of inspiration that I and so many people around you. There is also a Gotham FC jersey, not sure if it's the right size but they are an amazing team, even though they lost in the final, hold on to it, we will go to a game once the new stadium has opened! There is also a pin I got you from Paris!
+There are a few goodies here <img class="emoji" src="/lyss/smiley.svg" alt="🙂" /> to help remind you of your New York era, which helped shape you into the person who oozes a level of inspiration that I and so many people around you admire. There is also a Gotham FC jersey! I hope this can be something you feel proud to wear. It's the team I really took the time to watch because of their ideals, and they are so fucking queer!!! I’m not sure if it's the right size, but they are an amazing team. Even though they lost in the final, hold on to it. We will go to a game once the new stadium has opened! There is also a pin I got you from Paris!
 
 Can’t wait until we’re in the same place again!!! &lt;3
 

@@ -322,6 +322,42 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     color: #0a0a0a;
   }
 
+  /* Rainbow, bold, underlined emphasis. The gradient fills the glyphs (clip
+     text) and a second copy draws the underline along each line's bottom. */
+  .letter-page .rainbow-emphasis {
+    --rainbow: linear-gradient(
+      90deg,
+      #e11d48,
+      #f97316,
+      #eab308,
+      #16a34a,
+      #0ea5e9,
+      #6366f1,
+      #a21caf
+    );
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+    text-decoration-color: #a21caf;
+    color: #a21caf;
+  }
+
+  @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+    .letter-page .rainbow-emphasis {
+      text-decoration: none;
+      color: transparent;
+      padding-bottom: 0.2em;
+      background:
+        var(--rainbow) 0 0 / 100% 100% no-repeat,
+        var(--rainbow) 0 100% / 100% 2px no-repeat;
+      -webkit-background-clip: text, border-box;
+      background-clip: text, border-box;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+  }
+
   /* Inline image used like an emoji inside letter text. */
   .letter-page .emoji {
     display: inline-block;
