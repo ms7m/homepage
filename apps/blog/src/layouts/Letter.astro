@@ -3,6 +3,8 @@
 // No site header, metadata line, or footer.
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/inter";
+import LetterChapters from "../components/LetterChapters.astro";
+import type { Chapter } from "../components/chapters";
 
 interface Props {
   title: string;
@@ -17,9 +19,10 @@ interface Props {
   };
   /** Folder with encrypted polaroid photos (manifest.json + <n>.bin). */
   photoVault?: string;
+  chapters?: Chapter[];
 }
 
-const { title, unlisted = false, tweet, photoVault } = Astro.props;
+const { title, unlisted = false, tweet, photoVault, chapters = [] } = Astro.props;
 const unlockUrl = import.meta.env.PUBLIC_PHOTO_UNLOCK_URL ?? "https://api.mikka.link/photo-unlock";
 const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   year: "numeric",
@@ -47,6 +50,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     {unlisted && <meta name="robots" content="noindex, nofollow, noarchive" />}
   </head>
   <body>
+    <div class="stage" data-stage>
     <main>
       <h1>{title}</h1>
       <div class="letter" data-photo-vault={photoVault}>
@@ -93,6 +97,8 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
         </figure>
       )}
     </main>
+    {chapters.length > 0 && <LetterChapters chapters={chapters} />}
+    </div>
     {photoVault && (
       <>
         <dialog class="unlock-dialog" aria-labelledby="unlock-title" data-unlock-url={unlockUrl}>
