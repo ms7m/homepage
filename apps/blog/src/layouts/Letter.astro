@@ -418,6 +418,24 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     }
   }
 
+  /* Censored word: a solid black bar over the whole word. The text stays in
+     the DOM (screen readers, copy) but is painted the same colour as the bar,
+     including when selected. */
+  .letter-page .censor {
+    font-weight: inherit;
+    color: #0a0a0a;
+    background: #0a0a0a;
+    border-radius: 2px;
+    padding: 0.02em 0.1em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .letter-page .censor::selection {
+    color: #0a0a0a;
+    background: #0a0a0a;
+  }
+
   /* Inline image used like an emoji inside letter text. */
   .letter-page .emoji {
     display: inline-block;
