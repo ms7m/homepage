@@ -4,7 +4,6 @@
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/inter";
 import LetterChapters from "../components/LetterChapters.astro";
-import type { Chapter } from "../components/chapters";
 
 interface Props {
   title: string;
@@ -19,10 +18,11 @@ interface Props {
   };
   /** Folder with encrypted polaroid photos (manifest.json + <n>.bin). */
   photoVault?: string;
-  chapters?: Chapter[];
+  /** The vault also holds locked sections that follow the letter. */
+  vaultChapters?: boolean;
 }
 
-const { title, unlisted = false, tweet, photoVault, chapters = [] } = Astro.props;
+const { title, unlisted = false, tweet, photoVault, vaultChapters = false } = Astro.props;
 const unlockUrl = import.meta.env.PUBLIC_PHOTO_UNLOCK_URL ?? "https://api.mikka.link/photo-unlock";
 const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   year: "numeric",
@@ -97,7 +97,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
         </figure>
       )}
     </main>
-    {chapters.length > 0 && <LetterChapters chapters={chapters} />}
+    {vaultChapters && photoVault && <LetterChapters vault={photoVault} />}
     </div>
     {photoVault && (
       <>
@@ -120,6 +120,17 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
       </>
     )}
     <script>
+      // Censored words: bar over the first two letters only (see .censor-bar).
+      for (const word of document.querySelectorAll<HTMLElement>(".letter .censor")) {
+        const chars = Array.from(word.textContent ?? "");
+        if (chars.length < 3) continue;
+        const bar = document.createElement("span");
+        bar.className = "censor-bar";
+        bar.textContent = chars.slice(0, 2).join("");
+        word.replaceChildren(bar, chars.slice(2).join(""));
+        word.classList.add("is-split");
+      }
+
       for (const root of document.querySelectorAll<HTMLElement>("[data-slideshow]")) {
         const track = root.querySelector<HTMLElement>(".slides")!;
         const slides = Array.from(track.children) as HTMLElement[];
@@ -218,6 +229,16 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
           }
         }
 
+        // The locked sections after the letter use the same key.
+        function shareKey(rawKey: string) {
+          (window as unknown as { __lyssKey?: string }).__lyssKey = rawKey;
+          dispatchEvent(new CustomEvent("lyss:key", { detail: rawKey }));
+        }
+
+        addEventListener("lyss:unlock-request", () => {
+          if (!unlocked) openUnlock();
+        });
+
         function reveal() {
           unlocked = true;
           polaroids.forEach((el, i) => {
@@ -282,6 +303,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
             return;
           }
           sessionStorage.setItem(STORE, result.key);
+          shareKey(result.key);
           unlockDialog!.close();
           reveal();
         });
@@ -295,7 +317,11 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
         // Same tab, already unlocked: skip the prompt.
         const remembered = sessionStorage.getItem(STORE);
         if (remembered) {
-          decryptAll(remembered).then((ok) => (ok ? reveal() : sessionStorage.removeItem(STORE)));
+          decryptAll(remembered).then((ok) => {
+            if (!ok) return sessionStorage.removeItem(STORE);
+            reveal();
+            shareKey(remembered);
+          });
         }
       }
     </script>
@@ -623,9 +649,73 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
     box-decoration-break: clone;
   }
 
-  .letter-page .censor::selection {
+  .letter-page .censor:not(.is-split)::selection {
     color: #0a0a0a;
     background: #0a0a0a;
+  }
+
+  /* With scripts on, only the first two letters get the bar, and it jitters
+     between tilts like a laggy video: / then | then \, at uneven beats. */
+  .letter-page .censor.is-split {
+    color: inherit;
+    background: none;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .letter-page .censor-bar {
+    position: relative;
+    color: transparent;
+  }
+
+  .letter-page .censor-bar::before {
+    content: "";
+    position: absolute;
+    left: -0.12em;
+    right: -0.06em;
+    top: 50%;
+    height: 1.1em;
+    margin-top: -0.55em;
+    border-radius: 1px;
+    background: #0a0a0a;
+    animation: censor-lag 1.7s infinite;
+    animation-timing-function: steps(1, end);
+  }
+
+  @keyframes censor-lag {
+    0% {
+      transform: translateY(-0.06em) rotate(-11deg); /* / */
+    }
+    18% {
+      transform: translateY(0.04em) rotate(0deg); /* | */
+    }
+    27% {
+      transform: translateY(0.1em) rotate(11deg); /* \ */
+    }
+    46% {
+      transform: translateY(-0.02em) rotate(0deg);
+    }
+    52% {
+      transform: translateY(-0.1em) rotate(-11deg);
+    }
+    74% {
+      transform: translateY(0.06em) rotate(0deg);
+    }
+    81% {
+      transform: translateY(0.12em) rotate(11deg);
+    }
+    93% {
+      transform: translateY(0) rotate(0deg);
+    }
+    100% {
+      transform: translateY(-0.06em) rotate(-11deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter-page .censor-bar::before {
+      animation: none;
+    }
   }
 
   /* ---- Polaroids scattered through the letter ------------------------ */

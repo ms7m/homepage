@@ -1,91 +1,30 @@
 ---
-// Full-screen sections that follow a letter. Scrolling into each one meets a
-// bit of resistance first: the page stretches like a rubber band and only
-// gives way once you keep pushing. Used by layouts/Letter.astro.
-
-import type { Chapter } from "./chapters";
+// Sections that follow a letter, locked behind the same birthday as the
+// letter's photos. Their text and images are encrypted in the vault (see
+// scripts/encrypt-lyss.mjs) and only built in the page once the mikka-api
+// worker hands over the key. Until then the page ends with a locked notice.
+//
+// Scrolling into each section meets a bit of resistance first: the page
+// stretches like a rubber band and only gives way once you keep pushing.
 
 interface Props {
-  chapters: Chapter[];
+  /** Vault folder holding manifest.json and chapters.bin. */
+  vault: string;
 }
 
-const { chapters } = Astro.props;
+const { vault } = Astro.props;
 ---
 
-<div class="chapters">
-  {
-    chapters.map((c) => (
-      <section class:list={["chapter", `chapter--${c.kind}`]} data-gate aria-label={c.title}>
-        <header class="chapter-head">
-          <h2>{c.title}</h2>
-          {c.subtitle && <p>{c.subtitle}</p>}
-        </header>
+<div class="chapters" data-chapters data-vault={vault}></div>
 
-        {c.kind === "photos" && (
-          <div class="table" data-table>
-            {c.photos.map((src, i) => (
-              <button type="button" class="snap" data-snap data-src={src} style={`--i:${i}`} aria-label={`Photo ${i + 1}`}>
-                <img src={src} alt="" loading="lazy" decoding="async" draggable="false" />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {c.kind === "places" && (
-          <ul class="spots">
-            {c.places.map((p, i) => (
-              <li class="spot-slot" style={`--i:${i}`}>
-                {p.memo ? (
-                  <div
-                    class="spot spot--memo"
-                    data-flip
-                    role="button"
-                    tabindex="0"
-                    aria-pressed="false"
-                    aria-label={`${p.name}: tap to read the note`}
-                  >
-                    <div class="spot-inner">
-                      <div class="spot-face spot-front">
-                        <div class="spot-photo">
-                          <img src={p.image} alt="" loading="lazy" decoding="async" draggable="false" />
-                          <span class="spot-badge">a note ↻</span>
-                        </div>
-                        <div class="spot-body">
-                          <span class="spot-name">{p.name}</span>
-                          <span class="spot-meta">{p.meta}</span>
-                        </div>
-                      </div>
-                      <div class="spot-face spot-back">
-                        <p class="spot-memo">“{p.memo}”</p>
-                        <span class="spot-name spot-name--small">{p.name}</span>
-                        <a class="spot-link" href={p.url} target="_blank" rel="noopener noreferrer">
-                          open in maps ↗
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <a class="spot" href={p.url} target="_blank" rel="noopener noreferrer">
-                    <div class="spot-inner">
-                      <div class="spot-face spot-front">
-                        <div class="spot-photo">
-                          <img src={p.image} alt="" loading="lazy" decoding="async" draggable="false" />
-                        </div>
-                        <div class="spot-body">
-                          <span class="spot-name">{p.name}</span>
-                          <span class="spot-meta">{p.meta} ↗</span>
-                        </div>
-                      </div>
-                    </div>
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    ))
-  }
+<div class="chapters-locked" data-chapters-locked>
+  <span class="chapters-locked-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+  </span>
+  <p class="chapters-locked-title">there’s more down here</p>
+  <p class="chapters-locked-sub">but it’s locked</p>
+  <button type="button" class="chapters-locked-btn" data-chapters-unlock>unlock</button>
+  <p class="chapters-locked-error" data-chapters-error hidden>couldn’t open it. reload and try again?</p>
 </div>
 
 <div class="gate-hint" data-gate-hint aria-hidden="true">
@@ -99,401 +38,615 @@ const { chapters } = Astro.props;
 </dialog>
 
 <script>
-  const root = document.documentElement;
-  root.classList.add("chapters-js");
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  import type { Chapter } from "./chapters";
 
-  /* ---- Chapter entrance -------------------------------------------- */
+  const container = document.querySelector<HTMLElement>("[data-chapters]");
+  const locked = document.querySelector<HTMLElement>("[data-chapters-locked]");
+  const vault = container?.dataset.vault;
+  let opened = false;
 
-  const chapters = Array.from(document.querySelectorAll<HTMLElement>("[data-gate]"));
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) {
-          e.target.classList.add("is-entered");
-          io.unobserve(e.target);
-        }
-      }
-    },
-    // Fires once the section reaches the lower quarter of the screen, however
-    // tall it is.
-    { threshold: 0, rootMargin: "0px 0px -25% 0px" },
-  );
-  chapters.forEach((c) => io.observe(c));
+  const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-  /* ---- Scroll resistance between sections -------------------------- */
+  function el<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    attrs: Record<string, string> = {},
+    ...children: (Node | string | null | undefined | false)[]
+  ): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    for (const c of children) if (c) node.append(c);
+    return node;
+  }
 
-  const stage = document.querySelector<HTMLElement>("[data-stage]");
-  const hint = document.querySelector<HTMLElement>("[data-gate-hint]");
-  const hintText = document.querySelector<HTMLElement>("[data-gate-text]");
+  async function openVault(rawKey: string) {
+    if (opened || !container || !vault) return;
+    opened = true;
+    try {
+      const key = await crypto.subtle.importKey("raw", b64(rawKey), "AES-GCM", false, ["decrypt"]);
+      const open = async (name: string) => {
+        const buf = new Uint8Array(await (await fetch(`${vault}${name}`)).arrayBuffer());
+        return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+      };
+      const image = async (name: string) =>
+        URL.createObjectURL(new Blob([await open(name)], { type: "image/jpeg" }));
 
-  if (stage && hint && hintText && chapters.length) {
-    // Keep the fixed hint out of the stage, which gets transformed while pulling.
-    document.body.appendChild(hint);
-    const MAX_STRETCH = 120; // px the page stretches at most
-    const SOFTNESS = 170; // higher = stretches more slowly
-    const THRESHOLD = 520; // px of push needed to break through
+      const manifest = await (await fetch(`${vault}manifest.json`)).json();
+      if (!manifest.chapters) return;
+      const data = JSON.parse(new TextDecoder().decode(await open(manifest.chapters))) as Chapter[];
 
-    const open = new Set<HTMLElement>(); // gates already passed
-    let pulling: HTMLElement | null = null;
-    let push = 0;
-    let offset = 0;
-    let idleTimer = 0;
-    let swallowUntil = 0;
-    let lastTouch = -Infinity;
-    let touching = false;
-    let touchY = 0;
-    let interacted = false;
-    // After breaking through, the next gate ignores the rest of that gesture
-    // (trackpad momentum, a long swipe) until the input pauses.
-    let needPause = false;
-    let pauseTimer = 0;
-    const waitForPause = () => {
-      clearTimeout(pauseTimer);
-      pauseTimer = window.setTimeout(() => (needPause = false), 350);
-    };
-    let lastInput = -Infinity; // wheel, touch or key; scrollbar drags don't count
-
-    const now = () => performance.now();
-    const docTop = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY + offset;
-    // Scroll position where the section's top touches the bottom of the screen.
-    const boundary = (g: HTMLElement) => Math.max(0, docTop(g) - innerHeight);
-    const jump = (top: number) => window.scrollTo({ top, behavior: "instant" as ScrollBehavior });
-    const dialogOpen = () => !!document.querySelector("dialog[open]");
-
-    function rearm() {
-      for (const g of open) if (scrollY < boundary(g) - 24) open.delete(g);
-    }
-
-    function gateAhead(dy: number) {
-      for (const g of chapters) {
-        if (open.has(g)) continue;
-        const b = boundary(g);
-        if (scrollY > b + 1) continue;
-        if (scrollY + dy > b) return { g, b };
-        return null;
-      }
-      return null;
-    }
-
-    function render() {
-      offset = MAX_STRETCH * (1 - Math.exp(-push / SOFTNESS));
-      stage!.style.transform = offset > 0.5 ? `translate3d(0, ${-offset}px, 0)` : "";
-      hint!.style.setProperty("--p", String(Math.min(1, push / THRESHOLD)));
-      hint!.classList.toggle("is-pulling", push > 0);
-      hintText!.textContent = push / THRESHOLD > 0.55 ? "almost…" : push > 0 ? "a little more" : "keep scrolling";
-    }
-
-    function pull(g: HTMLElement, b: number, amount: number, idleMs = 180) {
-      if (pulling !== g) {
-        pulling = g;
-        push = 0;
-        stage!.style.transition = "none";
-      }
-      if (Math.abs(scrollY - b) > 1) jump(b);
-      push = Math.max(0, push + amount);
-      render();
-      clearTimeout(idleTimer);
-      if (push >= THRESHOLD) return release(g);
-      if (push === 0) return springBack();
-      if (!touching) idleTimer = window.setTimeout(springBack, idleMs);
-    }
-
-    function springBack() {
-      clearTimeout(idleTimer);
-      if (!pulling) return;
-      pulling = null;
-      push = 0;
-      stage!.style.transition = reduceMotion ? "none" : "transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1)";
-      render();
-    }
-
-    function release(g: HTMLElement) {
-      clearTimeout(idleTimer);
-      const stretched = offset;
-      pulling = null;
-      push = 0;
-      open.add(g);
-      // Swap the stretch for real scroll so nothing visibly jumps, then glide in.
-      stage!.style.transition = "none";
-      stage!.style.transform = "";
-      offset = 0;
-      jump(scrollY + stretched);
-      render();
-      hint!.classList.remove("is-resting");
-      g.classList.add("is-entered");
-      swallowUntil = now() + 700;
-      needPause = true;
-      if (!touching) waitForPause();
-      requestAnimationFrame(() =>
-        window.scrollTo({ top: docTop(g), behavior: reduceMotion ? ("instant" as ScrollBehavior) : "smooth" }),
+      // Decrypt every image up front so the sections appear complete.
+      const urls = new Map<string, string>();
+      const names = data.flatMap((c: any) =>
+        c.kind === "photos" ? c.photos.map((p: any) => p.src) : c.kind === "places" ? c.places.map((p: any) => p.image) : [],
       );
+      await Promise.all(names.map(async (n: string) => urls.set(n, await image(n))));
+
+      container.replaceChildren(...data.map((c: any) => renderChapter(c, urls)));
+      locked?.remove();
+      init();
+    } catch {
+      opened = false;
+      const err = document.querySelector<HTMLElement>("[data-chapters-error]");
+      if (err) err.hidden = false;
+    }
+  }
+
+  function renderChapter(c: any, urls: Map<string, string>) {
+    const section = el("section", { class: `chapter chapter--${c.kind}`, "data-gate": "", "aria-label": c.title });
+    section.append(el("header", { class: "chapter-head" }, el("h2", {}, c.title), c.subtitle && el("p", {}, c.subtitle)));
+
+    if (c.kind === "photos") {
+      const table = el("div", { class: "table", "data-table": "" });
+      c.photos.forEach((p: any, i: number) => {
+        const url = urls.get(p.src) ?? "";
+        table.append(
+          el(
+            "button",
+            { type: "button", class: "snap", "data-snap": "", "data-src": url, style: `--i:${i}`, "aria-label": `Photo ${i + 1}` },
+            el("img", { src: url, alt: "", width: String(p.w), height: String(p.h), draggable: "false" }),
+          ),
+        );
+      });
+      section.append(table);
     }
 
-    function updateResting() {
-      const ahead = chapters.find((g) => !open.has(g) && scrollY <= boundary(g) + 1);
-      const resting = !!ahead && Math.abs(scrollY - boundary(ahead)) < 4 && !pulling;
-      hint!.classList.toggle("is-resting", resting);
+    if (c.kind === "places") {
+      const list = el("ul", { class: "spots" });
+      c.places.forEach((p: any, i: number) => {
+        const photo = (badge: boolean) =>
+          el(
+            "div",
+            { class: "spot-photo" },
+            el("img", { src: urls.get(p.image) ?? "", alt: "", draggable: "false" }),
+            badge && el("span", { class: "spot-badge" }, "a note ↻"),
+          );
+        const front = (badge: boolean, arrow: boolean) =>
+          el(
+            "div",
+            { class: "spot-face spot-front" },
+            photo(badge),
+            el(
+              "div",
+              { class: "spot-body" },
+              el("span", { class: "spot-name" }, p.name),
+              el("span", { class: "spot-meta" }, arrow ? `${p.meta} ↗` : p.meta),
+            ),
+          );
+        const card = p.memo
+          ? el(
+              "div",
+              {
+                class: "spot spot--memo",
+                "data-flip": "",
+                role: "button",
+                tabindex: "0",
+                "aria-pressed": "false",
+                "aria-label": `${p.name}: tap to read the note`,
+              },
+              el(
+                "div",
+                { class: "spot-inner" },
+                front(true, false),
+                el(
+                  "div",
+                  { class: "spot-face spot-back" },
+                  el("p", { class: "spot-memo" }, `“${p.memo}”`),
+                  el("span", { class: "spot-name spot-name--small" }, p.name),
+                  el("a", { class: "spot-link", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "open in maps ↗"),
+                ),
+              ),
+            )
+          : el(
+              "a",
+              { class: "spot", href: p.url, target: "_blank", rel: "noopener noreferrer" },
+              el("div", { class: "spot-inner" }, front(false, true)),
+            );
+        list.append(el("li", { class: "spot-slot", style: `--i:${i}` }, card));
+      });
+      section.append(list);
     }
+    return section;
+  }
 
-    addEventListener(
-      "wheel",
-      (e) => {
-        interacted = true;
-        lastInput = now();
-        if (e.ctrlKey || dialogOpen()) return;
-        if (now() < swallowUntil) {
-          e.preventDefault();
-          return;
+  // The letter's unlock script hands the key over; it may have run first.
+  addEventListener("lyss:key", (e) => openVault((e as CustomEvent<string>).detail));
+  const early = (window as unknown as { __lyssKey?: string }).__lyssKey;
+  if (early) openVault(early);
+  document
+    .querySelector("[data-chapters-unlock]")
+    ?.addEventListener("click", () => dispatchEvent(new Event("lyss:unlock-request")));
+
+  function init() {
+    const root = document.documentElement;
+    root.classList.add("chapters-js");
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /* ---- Chapter entrance -------------------------------------------- */
+
+    const chapters = Array.from(document.querySelectorAll<HTMLElement>("[data-gate]"));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add("is-entered");
+            io.unobserve(e.target);
+          }
         }
-        const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
-        if (pulling) {
-          e.preventDefault();
-          pull(pulling, boundary(pulling), dy);
-          return;
-        }
-        if (needPause) waitForPause();
-        if (dy <= 0) return;
-        const hit = gateAhead(dy);
-        if (!hit) return;
-        e.preventDefault();
-        if (needPause) {
-          if (Math.abs(scrollY - hit.b) > 1) jump(hit.b);
-          return;
-        }
-        pull(hit.g, hit.b, dy - Math.max(0, hit.b - scrollY));
       },
-      { passive: false },
+      // Fires once the section reaches the lower quarter of the screen, however
+      // tall it is.
+      { threshold: 0, rootMargin: "0px 0px -25% 0px" },
     );
+    chapters.forEach((c) => io.observe(c));
 
-    addEventListener(
-      "touchstart",
-      (e) => {
-        interacted = true;
-        lastInput = now();
-        touching = true;
-        touchY = e.touches[0].clientY;
-      },
-      { passive: true },
-    );
-    addEventListener(
-      "touchmove",
-      (e) => {
-        if (dialogOpen()) return;
-        lastInput = now();
-        const y = e.touches[0].clientY;
-        const dy = touchY - y;
-        touchY = y;
-        if (pulling) {
-          if (e.cancelable) e.preventDefault();
-          pull(pulling, boundary(pulling), dy * 1.4);
-          return;
-        }
-        if (dy <= 0 || !e.cancelable) return;
-        const hit = gateAhead(dy);
-        if (!hit) return;
-        e.preventDefault();
-        if (needPause) return;
-        pull(hit.g, hit.b, dy * 1.4);
-      },
-      { passive: false },
-    );
-    const endTouch = () => {
-      touching = false;
-      if (needPause) waitForPause();
-      lastTouch = now();
-      if (pulling) springBack();
-    };
-    addEventListener("touchend", endTouch, { passive: true });
-    addEventListener("touchcancel", endTouch, { passive: true });
+    /* ---- Scroll resistance between sections -------------------------- */
 
-    addEventListener("keydown", (e) => {
-      if (dialogOpen() || e.defaultPrevented) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const step =
-        e.key === "ArrowDown" ? 40 : e.key === "PageDown" || (e.key === " " && !e.shiftKey) ? innerHeight * 0.85 : 0;
-      if (!step) return;
-      interacted = true;
-      lastInput = now();
-      const hit = pulling ? { g: pulling, b: boundary(pulling) } : gateAhead(step);
-      if (!hit) return;
-      e.preventDefault();
-      pull(hit.g, hit.b, 150, 900);
-    });
+    const stage = document.querySelector<HTMLElement>("[data-stage]");
+    const hint = document.querySelector<HTMLElement>("[data-gate-hint]");
+    const hintText = document.querySelector<HTMLElement>("[data-gate-text]");
 
-    addEventListener(
-      "scroll",
-      () => {
-        rearm();
-        updateResting();
-        if (pulling || !interacted || now() < swallowUntil) return;
-        // Catch overshoot from touch momentum or smooth wheel scrolling: hold
-        // the page at the gate. Scrollbar drags and links (no recent wheel,
-        // touch or key input) go straight through.
+    if (stage && hint && hintText && chapters.length) {
+      // Keep the fixed hint out of the stage, which gets transformed while pulling.
+      document.body.appendChild(hint);
+      const MAX_STRETCH = 120; // px the page stretches at most
+      const SOFTNESS = 170; // higher = stretches more slowly
+      const THRESHOLD = 520; // px of push needed to break through
+
+      const open = new Set<HTMLElement>(); // gates already passed
+      let pulling: HTMLElement | null = null;
+      let push = 0;
+      let offset = 0;
+      let idleTimer = 0;
+      let swallowUntil = 0;
+      let lastTouch = -Infinity;
+      let touching = false;
+      let touchY = 0;
+      let interacted = false;
+      // After breaking through, the next gate ignores the rest of that gesture
+      // (trackpad momentum, a long swipe) until the input pauses.
+      let needPause = false;
+      let pauseTimer = 0;
+      const waitForPause = () => {
+        clearTimeout(pauseTimer);
+        pauseTimer = window.setTimeout(() => (needPause = false), 350);
+      };
+      let lastInput = -Infinity; // wheel, touch or key; scrollbar drags don't count
+
+      const now = () => performance.now();
+      const docTop = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY + offset;
+      // Scroll position where the section's top touches the bottom of the screen.
+      const boundary = (g: HTMLElement) => Math.max(0, docTop(g) - innerHeight);
+      const jump = (top: number) => window.scrollTo({ top, behavior: "instant" as ScrollBehavior });
+      const dialogOpen = () => !!document.querySelector("dialog[open]");
+
+      function rearm() {
+        for (const g of open) if (scrollY < boundary(g) - 24) open.delete(g);
+      }
+
+      function gateAhead(dy: number) {
         for (const g of chapters) {
           if (open.has(g)) continue;
           const b = boundary(g);
-          if (scrollY <= b + 1) break;
-          const recent = touching || now() - lastTouch < 1800 || now() - lastInput < 400;
-          if (recent) jump(b);
-          else open.add(g);
-          break;
+          if (scrollY > b + 1) continue;
+          if (scrollY + dy > b) return { g, b };
+          return null;
         }
-      },
-      { passive: true },
-    );
-
-    // A reload may restore a position past some gates: treat those as passed.
-    const markPassed = () => {
-      for (const g of chapters) if (scrollY > boundary(g) + 1) open.add(g);
-      updateResting();
-    };
-    addEventListener("load", markPassed);
-    markPassed();
-  }
-
-  /* ---- Scattered photos ------------------------------------------- */
-
-  const dialog = document.querySelector<HTMLDialogElement>(".snap-dialog");
-  const large = dialog?.querySelector<HTMLImageElement>("[data-snap-large]");
-  dialog?.querySelector("[data-snap-close]")?.addEventListener("click", () => dialog.close());
-  dialog?.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
-
-  const rand = (min: number, max: number) => min + Math.random() * (max - min);
-
-  for (const table of document.querySelectorAll<HTMLElement>("[data-table]")) {
-    const snaps = Array.from(table.querySelectorAll<HTMLElement>("[data-snap]"));
-    let top = snaps.length;
-
-    function scatter() {
-      table.classList.add("is-scattered");
-      const W = table.clientWidth;
-      const H = table.clientHeight;
-      const cols = W >= 760 ? 3 : 2;
-      const rows = Math.ceil(snaps.length / cols);
-      const cw = W / cols;
-      const ch = H / rows;
-      const order = snaps.map((_, i) => i).sort(() => Math.random() - 0.5);
-      snaps.forEach((el, k) => {
-        const cell = order[k];
-        const cx = (cell % cols) * cw + cw / 2;
-        const cy = Math.floor(cell / cols) * ch + ch / 2;
-        const w = el.offsetWidth;
-        const h = el.offsetHeight;
-        const x = Math.min(Math.max(cx - w / 2 + rand(-0.2, 0.2) * cw, -w * 0.06), W - w * 0.94);
-        const y = Math.min(Math.max(cy - h / 2 + rand(-0.16, 0.16) * ch, 0), H - h);
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
-        el.style.setProperty("--r", `${rand(-13, 13).toFixed(1)}deg`);
-        el.style.zIndex = String(k + 1);
-      });
-    }
-
-    // Wait for image sizes so the polaroids' heights are known.
-    Promise.all(
-      snaps.map((el) => {
-        const img = el.querySelector("img")!;
-        img.loading = "eager";
-        return img.complete ? null : new Promise((r) => img.addEventListener("load", r, { once: true }));
-      }),
-    ).then(scatter);
-    let resizeTimer = 0;
-    let lastW = table.clientWidth;
-    addEventListener("resize", () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => {
-        if (table.clientWidth !== lastW) {
-          lastW = table.clientWidth;
-          scatter();
-        }
-      }, 150);
-    });
-
-    for (const el of snaps) {
-      let startX = 0;
-      let startY = 0;
-      let baseX = 0;
-      let baseY = 0;
-      let dragging = false;
-      let down = false;
-
-      el.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "touch") return; // on phones: tap to open, swipe to scroll
-        down = true;
-        dragging = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        baseX = parseFloat(el.style.left) || 0;
-        baseY = parseFloat(el.style.top) || 0;
-        el.setPointerCapture(e.pointerId);
-      });
-      el.addEventListener("pointermove", (e) => {
-        if (!down) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!dragging && Math.hypot(dx, dy) > 5) {
-          dragging = true;
-          el.classList.add("is-lifted");
-          el.style.zIndex = String(++top);
-        }
-        if (dragging) {
-          el.style.left = `${baseX + dx}px`;
-          el.style.top = `${baseY + dy}px`;
-        }
-      });
-      const drop = () => {
-        down = false;
-        el.classList.remove("is-lifted");
-      };
-      el.addEventListener("pointerup", drop);
-      el.addEventListener("pointercancel", drop);
-      el.addEventListener("click", (e) => {
-        if (dragging) {
-          e.preventDefault();
-          dragging = false;
-          return;
-        }
-        if (!dialog || !large) return;
-        large.src = el.dataset.src ?? "";
-        dialog.showModal();
-      });
-    }
-  }
-
-  /* ---- Place cards: random tilt, memo flip ------------------------- */
-
-  for (const slot of document.querySelectorAll<HTMLElement>(".spot-slot")) {
-    slot.style.setProperty("--tilt", `${rand(-3.2, 3.2).toFixed(2)}deg`);
-    slot.style.setProperty("--lift", `${rand(-6, 6).toFixed(1)}px`);
-  }
-
-  for (const card of document.querySelectorAll<HTMLElement>("[data-flip]")) {
-    const flip = () => {
-      const flipped = card.classList.toggle("is-flipped");
-      card.setAttribute("aria-pressed", String(flipped));
-    };
-    card.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).closest("a")) return; // the maps link
-      flip();
-    });
-    card.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        flip();
+        return null;
       }
+
+      function render() {
+        offset = MAX_STRETCH * (1 - Math.exp(-push / SOFTNESS));
+        stage!.style.transform = offset > 0.5 ? `translate3d(0, ${-offset}px, 0)` : "";
+        hint!.style.setProperty("--p", String(Math.min(1, push / THRESHOLD)));
+        hint!.classList.toggle("is-pulling", push > 0);
+        hintText!.textContent = push / THRESHOLD > 0.55 ? "almost…" : push > 0 ? "a little more" : "keep scrolling";
+      }
+
+      function pull(g: HTMLElement, b: number, amount: number, idleMs = 180) {
+        if (pulling !== g) {
+          pulling = g;
+          push = 0;
+          stage!.style.transition = "none";
+        }
+        if (Math.abs(scrollY - b) > 1) jump(b);
+        push = Math.max(0, push + amount);
+        render();
+        clearTimeout(idleTimer);
+        if (push >= THRESHOLD) return release(g);
+        if (push === 0) return springBack();
+        if (!touching) idleTimer = window.setTimeout(springBack, idleMs);
+      }
+
+      function springBack() {
+        clearTimeout(idleTimer);
+        if (!pulling) return;
+        pulling = null;
+        push = 0;
+        stage!.style.transition = reduceMotion ? "none" : "transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1)";
+        render();
+      }
+
+      function release(g: HTMLElement) {
+        clearTimeout(idleTimer);
+        const stretched = offset;
+        pulling = null;
+        push = 0;
+        open.add(g);
+        // Swap the stretch for real scroll so nothing visibly jumps, then glide in.
+        stage!.style.transition = "none";
+        stage!.style.transform = "";
+        offset = 0;
+        jump(scrollY + stretched);
+        render();
+        hint!.classList.remove("is-resting");
+        g.classList.add("is-entered");
+        swallowUntil = now() + 700;
+        needPause = true;
+        if (!touching) waitForPause();
+        requestAnimationFrame(() =>
+          window.scrollTo({ top: docTop(g), behavior: reduceMotion ? ("instant" as ScrollBehavior) : "smooth" }),
+        );
+      }
+
+      function updateResting() {
+        const ahead = chapters.find((g) => !open.has(g) && scrollY <= boundary(g) + 1);
+        const resting = !!ahead && Math.abs(scrollY - boundary(ahead)) < 4 && !pulling;
+        hint!.classList.toggle("is-resting", resting);
+      }
+
+      addEventListener(
+        "wheel",
+        (e) => {
+          interacted = true;
+          lastInput = now();
+          if (e.ctrlKey || dialogOpen()) return;
+          if (now() < swallowUntil) {
+            e.preventDefault();
+            return;
+          }
+          const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+          if (pulling) {
+            e.preventDefault();
+            pull(pulling, boundary(pulling), dy);
+            return;
+          }
+          if (needPause) waitForPause();
+          if (dy <= 0) return;
+          const hit = gateAhead(dy);
+          if (!hit) return;
+          e.preventDefault();
+          if (needPause) {
+            if (Math.abs(scrollY - hit.b) > 1) jump(hit.b);
+            return;
+          }
+          pull(hit.g, hit.b, dy - Math.max(0, hit.b - scrollY));
+        },
+        { passive: false },
+      );
+
+      addEventListener(
+        "touchstart",
+        (e) => {
+          interacted = true;
+          lastInput = now();
+          touching = true;
+          touchY = e.touches[0].clientY;
+        },
+        { passive: true },
+      );
+      addEventListener(
+        "touchmove",
+        (e) => {
+          if (dialogOpen()) return;
+          lastInput = now();
+          const y = e.touches[0].clientY;
+          const dy = touchY - y;
+          touchY = y;
+          if (pulling) {
+            if (e.cancelable) e.preventDefault();
+            pull(pulling, boundary(pulling), dy * 1.4);
+            return;
+          }
+          if (dy <= 0 || !e.cancelable) return;
+          const hit = gateAhead(dy);
+          if (!hit) return;
+          e.preventDefault();
+          if (needPause) return;
+          pull(hit.g, hit.b, dy * 1.4);
+        },
+        { passive: false },
+      );
+      const endTouch = () => {
+        touching = false;
+        if (needPause) waitForPause();
+        lastTouch = now();
+        if (pulling) springBack();
+      };
+      addEventListener("touchend", endTouch, { passive: true });
+      addEventListener("touchcancel", endTouch, { passive: true });
+
+      addEventListener("keydown", (e) => {
+        if (dialogOpen() || e.defaultPrevented) return;
+        const t = e.target as HTMLElement | null;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        const step =
+          e.key === "ArrowDown" ? 40 : e.key === "PageDown" || (e.key === " " && !e.shiftKey) ? innerHeight * 0.85 : 0;
+        if (!step) return;
+        interacted = true;
+        lastInput = now();
+        const hit = pulling ? { g: pulling, b: boundary(pulling) } : gateAhead(step);
+        if (!hit) return;
+        e.preventDefault();
+        pull(hit.g, hit.b, 150, 900);
+      });
+
+      addEventListener(
+        "scroll",
+        () => {
+          rearm();
+          updateResting();
+          if (pulling || !interacted || now() < swallowUntil) return;
+          // Catch overshoot from touch momentum or smooth wheel scrolling: hold
+          // the page at the gate. Scrollbar drags and links (no recent wheel,
+          // touch or key input) go straight through.
+          for (const g of chapters) {
+            if (open.has(g)) continue;
+            const b = boundary(g);
+            if (scrollY <= b + 1) break;
+            const recent = touching || now() - lastTouch < 1800 || now() - lastInput < 400;
+            if (recent) jump(b);
+            else open.add(g);
+            break;
+          }
+        },
+        { passive: true },
+      );
+
+      // A reload may restore a position past some gates: treat those as passed.
+      const markPassed = () => {
+        for (const g of chapters) if (scrollY > boundary(g) + 1) open.add(g);
+        updateResting();
+      };
+      addEventListener("load", markPassed);
+      markPassed();
+    }
+
+    /* ---- Scattered photos ------------------------------------------- */
+
+    const dialog = document.querySelector<HTMLDialogElement>(".snap-dialog");
+    const large = dialog?.querySelector<HTMLImageElement>("[data-snap-large]");
+    dialog?.querySelector("[data-snap-close]")?.addEventListener("click", () => dialog.close());
+    dialog?.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
     });
+
+    const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+    for (const table of document.querySelectorAll<HTMLElement>("[data-table]")) {
+      const snaps = Array.from(table.querySelectorAll<HTMLElement>("[data-snap]"));
+      let top = snaps.length;
+
+      function scatter() {
+        table.classList.add("is-scattered");
+        const W = table.clientWidth;
+        const H = table.clientHeight;
+        const cols = W >= 760 ? 3 : 2;
+        const rows = Math.ceil(snaps.length / cols);
+        const cw = W / cols;
+        const ch = H / rows;
+        const order = snaps.map((_, i) => i).sort(() => Math.random() - 0.5);
+        snaps.forEach((el, k) => {
+          const cell = order[k];
+          const cx = (cell % cols) * cw + cw / 2;
+          const cy = Math.floor(cell / cols) * ch + ch / 2;
+          const w = el.offsetWidth;
+          const h = el.offsetHeight;
+          const x = Math.min(Math.max(cx - w / 2 + rand(-0.2, 0.2) * cw, -w * 0.06), W - w * 0.94);
+          const y = Math.min(Math.max(cy - h / 2 + rand(-0.16, 0.16) * ch, 0), H - h);
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          el.style.setProperty("--r", `${rand(-13, 13).toFixed(1)}deg`);
+          el.style.zIndex = String(k + 1);
+        });
+      }
+
+      // Wait for image sizes so the polaroids' heights are known.
+      Promise.all(
+        snaps.map((el) => {
+          const img = el.querySelector("img")!;
+          img.loading = "eager";
+          return img.complete ? null : new Promise((r) => img.addEventListener("load", r, { once: true }));
+        }),
+      ).then(scatter);
+      let resizeTimer = 0;
+      let lastW = table.clientWidth;
+      addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          if (table.clientWidth !== lastW) {
+            lastW = table.clientWidth;
+            scatter();
+          }
+        }, 150);
+      });
+
+      for (const el of snaps) {
+        let startX = 0;
+        let startY = 0;
+        let baseX = 0;
+        let baseY = 0;
+        let dragging = false;
+        let down = false;
+
+        el.addEventListener("pointerdown", (e) => {
+          if (e.pointerType === "touch") return; // on phones: tap to open, swipe to scroll
+          down = true;
+          dragging = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          baseX = parseFloat(el.style.left) || 0;
+          baseY = parseFloat(el.style.top) || 0;
+          el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener("pointermove", (e) => {
+          if (!down) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          if (!dragging && Math.hypot(dx, dy) > 5) {
+            dragging = true;
+            el.classList.add("is-lifted");
+            el.style.zIndex = String(++top);
+          }
+          if (dragging) {
+            el.style.left = `${baseX + dx}px`;
+            el.style.top = `${baseY + dy}px`;
+          }
+        });
+        const drop = () => {
+          down = false;
+          el.classList.remove("is-lifted");
+        };
+        el.addEventListener("pointerup", drop);
+        el.addEventListener("pointercancel", drop);
+        el.addEventListener("click", (e) => {
+          if (dragging) {
+            e.preventDefault();
+            dragging = false;
+            return;
+          }
+          if (!dialog || !large) return;
+          large.src = el.dataset.src ?? "";
+          dialog.showModal();
+        });
+      }
+    }
+
+    /* ---- Place cards: random tilt, memo flip ------------------------- */
+
+    for (const slot of document.querySelectorAll<HTMLElement>(".spot-slot")) {
+      slot.style.setProperty("--tilt", `${rand(-3.2, 3.2).toFixed(2)}deg`);
+      slot.style.setProperty("--lift", `${rand(-6, 6).toFixed(1)}px`);
+    }
+
+    for (const card of document.querySelectorAll<HTMLElement>("[data-flip]")) {
+      const flip = () => {
+        const flipped = card.classList.toggle("is-flipped");
+        card.setAttribute("aria-pressed", String(flipped));
+      };
+      card.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("a")) return; // the maps link
+        flip();
+      });
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          flip();
+        }
+      });
+    }
   }
 </script>
 
-<style>
-  .chapters {
+<style is:global>
+  /* ---- Locked notice (before the birthday) ------------------------- */
+
+  html.letter-page .chapters-locked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 704px;
+    margin: 0 auto;
+    padding: 24px 24px 140px;
+    text-align: center;
+  }
+
+  html.letter-page .chapters-locked-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 8px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  }
+
+  html.letter-page .chapters-locked-icon svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: #0a0a0a;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  html.letter-page .chapters-locked-title {
+    margin: 0;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-size: clamp(1.75rem, 4vw, 2.25rem);
+    line-height: 1.1;
+    color: #0a0a0a;
+  }
+
+  html.letter-page .chapters-locked-sub {
+    margin: 0;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-style: italic;
+    font-size: 1.2rem;
+    color: #737373;
+  }
+
+  html.letter-page .chapters-locked-btn {
+    margin-top: 14px;
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #0a0a0a;
+    border-radius: 999px;
+    background: #0a0a0a;
+    color: #fff;
+    font-family: "Inter Variable", system-ui, sans-serif;
+    font-size: 0.9375rem;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+
+  html.letter-page .chapters-locked-btn:active {
+    transform: scale(0.97);
+  }
+
+  html.letter-page .chapters-locked-error {
+    margin: 8px 0 0;
+    font-size: 0.875rem;
+    color: #b91c1c;
+  }
+
+  html.letter-page .chapters {
     position: relative;
   }
 
-  .chapter {
+  html.letter-page .chapter {
     min-height: 100vh;
     min-height: 100dvh;
     padding: 96px 24px;
@@ -503,18 +656,18 @@ const { chapters } = Astro.props;
     box-sizing: border-box;
   }
 
-  .chapter--title {
+  html.letter-page .chapter--title {
     justify-content: center;
     text-align: center;
   }
 
-  .chapter-head {
+  html.letter-page .chapter-head {
     text-align: center;
     max-width: 100%;
     margin: 0 auto;
   }
 
-  .chapter-head h2 {
+  html.letter-page .chapter-head h2 {
     margin: 0;
     font-family: "Instrument Serif", Georgia, serif;
     font-weight: 400;
@@ -527,7 +680,7 @@ const { chapters } = Astro.props;
     margin-inline: auto;
   }
 
-  .chapter-head p {
+  html.letter-page .chapter-head p {
     margin: 0.75em 0 0;
     font-family: "Instrument Serif", Georgia, serif;
     font-style: italic;
@@ -537,13 +690,13 @@ const { chapters } = Astro.props;
     text-wrap: balance;
   }
 
-  .chapter--places .chapter-head h2 {
+  html.letter-page .chapter--places .chapter-head h2 {
     font-size: clamp(2.25rem, 6vw, 4.25rem);
     max-width: 19ch;
   }
 
   /* Entrance: headings rise in, photos drop onto the table, cards deal in. */
-  :global(html.chapters-js) .chapter-head > * {
+  html.letter-page.chapters-js .chapter-head > * {
     opacity: 0;
     transform: translateY(18px);
     transition:
@@ -551,18 +704,18 @@ const { chapters } = Astro.props;
       transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  :global(html.chapters-js) .chapter-head p {
+  html.letter-page.chapters-js .chapter-head p {
     transition-delay: 0.15s;
   }
 
-  :global(html.chapters-js) .chapter.is-entered .chapter-head > * {
+  html.letter-page.chapters-js .chapter.is-entered .chapter-head > * {
     opacity: 1;
     transform: none;
   }
 
   /* ---- Photos scattered on a table -------------------------------- */
 
-  .table {
+  html.letter-page .table {
     position: relative;
     width: min(1100px, 100%);
     margin-top: 48px;
@@ -572,12 +725,12 @@ const { chapters } = Astro.props;
     gap: 20px;
   }
 
-  .table.is-scattered {
+  html.letter-page .table.is-scattered {
     display: block;
     height: clamp(560px, 78dvh, 780px);
   }
 
-  .snap {
+  html.letter-page .snap {
     --r: 0deg;
     width: clamp(140px, 24vw, 250px);
     padding: 10px 10px 40px;
@@ -597,7 +750,7 @@ const { chapters } = Astro.props;
     font: inherit;
   }
 
-  .snap img {
+  html.letter-page .snap img {
     display: block;
     width: 100%;
     height: auto;
@@ -605,22 +758,22 @@ const { chapters } = Astro.props;
     user-select: none;
   }
 
-  .table.is-scattered .snap {
+  html.letter-page .table.is-scattered .snap {
     position: absolute;
   }
 
   @media (pointer: fine) {
-    .table.is-scattered .snap {
+    html.letter-page .table.is-scattered .snap {
       cursor: grab;
       touch-action: none;
     }
   }
 
-  .snap:hover {
+  html.letter-page .snap:hover {
     transform: rotate(calc(var(--r) * 0.7)) translateY(-3px);
   }
 
-  .snap.is-lifted {
+  html.letter-page .snap.is-lifted {
     cursor: grabbing;
     transform: rotate(calc(var(--r) * 0.4)) scale(1.05);
     box-shadow:
@@ -630,16 +783,16 @@ const { chapters } = Astro.props;
     transition: box-shadow 0.2s ease;
   }
 
-  .snap:focus-visible {
+  html.letter-page .snap:focus-visible {
     outline: 2px solid #0a0a0a;
     outline-offset: 4px;
   }
 
-  :global(html.chapters-js) .table .snap {
+  html.letter-page.chapters-js .table .snap {
     opacity: 0;
   }
 
-  :global(html.chapters-js) .chapter.is-entered .table.is-scattered .snap {
+  html.letter-page.chapters-js .chapter.is-entered .table.is-scattered .snap {
     opacity: 1;
     animation: snap-drop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
     animation-delay: calc(0.25s + var(--i) * 0.11s);
@@ -657,15 +810,15 @@ const { chapters } = Astro.props;
   }
 
   @media (max-width: 600px) {
-    .chapter {
+    html.letter-page .chapter {
       padding: 72px 16px;
     }
 
-    .table.is-scattered {
+    html.letter-page .table.is-scattered {
       height: max(560px, 128vw);
     }
 
-    .snap {
+    html.letter-page .snap {
       width: 40vw;
       padding: 7px 7px 28px;
     }
@@ -673,7 +826,7 @@ const { chapters } = Astro.props;
 
   /* ---- Place cards ------------------------------------------------- */
 
-  .spots {
+  html.letter-page .spots {
     list-style: none;
     margin: 56px 0 0;
     padding: 0;
@@ -683,22 +836,22 @@ const { chapters } = Astro.props;
     gap: 36px 28px;
   }
 
-  .spot-slot {
+  html.letter-page .spot-slot {
     --tilt: 0deg;
     --lift: 0px;
     perspective: 1200px;
   }
 
   /* Fallback tilt when scripts are off. */
-  .spot-slot:nth-child(3n + 1) {
+  html.letter-page .spot-slot:nth-child(3n + 1) {
     --tilt: -1.6deg;
   }
 
-  .spot-slot:nth-child(3n + 2) {
+  html.letter-page .spot-slot:nth-child(3n + 2) {
     --tilt: 1.2deg;
   }
 
-  .spot {
+  html.letter-page .spot {
     display: block;
     position: relative;
     color: inherit;
@@ -710,28 +863,28 @@ const { chapters } = Astro.props;
     outline: none;
   }
 
-  .spot:hover,
-  .spot:focus-visible,
-  .spot.is-flipped {
+  html.letter-page .spot:hover,
+  html.letter-page .spot:focus-visible,
+  html.letter-page .spot.is-flipped {
     transform: translateY(calc(var(--lift) - 4px)) rotate(0deg);
   }
 
-  .spot:focus-visible .spot-face {
+  html.letter-page .spot:focus-visible .spot-face {
     outline: 2px solid #0a0a0a;
     outline-offset: 3px;
   }
 
-  .spot-inner {
+  html.letter-page .spot-inner {
     position: relative;
     transform-style: preserve-3d;
     transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1);
   }
 
-  .spot.is-flipped .spot-inner {
+  html.letter-page .spot.is-flipped .spot-inner {
     transform: rotateY(180deg);
   }
 
-  .spot-face {
+  html.letter-page .spot-face {
     border-radius: 14px;
     background: #fdfdfb;
     box-shadow:
@@ -743,11 +896,11 @@ const { chapters } = Astro.props;
     overflow: hidden;
   }
 
-  .spot-front {
+  html.letter-page .spot-front {
     padding: 8px;
   }
 
-  .spot-photo {
+  html.letter-page .spot-photo {
     position: relative;
     aspect-ratio: 4 / 5;
     border-radius: 9px;
@@ -755,7 +908,7 @@ const { chapters } = Astro.props;
     background: #e5e5e5;
   }
 
-  .spot-photo img {
+  html.letter-page .spot-photo img {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -763,7 +916,7 @@ const { chapters } = Astro.props;
     user-select: none;
   }
 
-  .spot-badge {
+  html.letter-page .spot-badge {
     position: absolute;
     top: 10px;
     right: 10px;
@@ -778,32 +931,32 @@ const { chapters } = Astro.props;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
   }
 
-  .spot-body {
+  html.letter-page .spot-body {
     display: flex;
     flex-direction: column;
     gap: 3px;
     padding: 12px 6px 6px;
   }
 
-  .spot-name {
+  html.letter-page .spot-name {
     font-family: "Instrument Serif", Georgia, serif;
     font-size: 1.5rem;
     line-height: 1.05;
     color: #0a0a0a;
   }
 
-  .spot-name--small {
+  html.letter-page .spot-name--small {
     font-size: 1.125rem;
     color: #525252;
   }
 
-  .spot-meta {
+  html.letter-page .spot-meta {
     font-family: "Inter Variable", system-ui, sans-serif;
     font-size: 0.8125rem;
     color: #737373;
   }
 
-  .spot-back {
+  html.letter-page .spot-back {
     position: absolute;
     inset: 0;
     transform: rotateY(180deg);
@@ -819,7 +972,7 @@ const { chapters } = Astro.props;
       #fffdf6;
   }
 
-  .spot-memo {
+  html.letter-page .spot-memo {
     margin: 0;
     font-family: "Instrument Serif", Georgia, serif;
     font-style: italic;
@@ -829,7 +982,7 @@ const { chapters } = Astro.props;
     text-wrap: balance;
   }
 
-  .spot-link {
+  html.letter-page .spot-link {
     font-family: "Inter Variable", system-ui, sans-serif;
     font-size: 0.875rem;
     color: #0a0a0a;
@@ -840,15 +993,15 @@ const { chapters } = Astro.props;
     text-decoration: none;
   }
 
-  .spot-link:hover {
+  html.letter-page .spot-link:hover {
     background: #f5f5f5;
   }
 
-  :global(html.chapters-js) .spot {
+  html.letter-page.chapters-js .spot {
     opacity: 0;
   }
 
-  :global(html.chapters-js) .chapter.is-entered .spot {
+  html.letter-page.chapters-js .chapter.is-entered .spot {
     opacity: 1;
     animation: spot-deal 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
     animation-delay: calc(0.2s + var(--i) * 0.06s);
@@ -866,57 +1019,57 @@ const { chapters } = Astro.props;
   }
 
   @media (max-width: 600px) {
-    .spots {
+    html.letter-page .spots {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 26px 14px;
       margin-top: 40px;
     }
 
-    .spot-front {
+    html.letter-page .spot-front {
       padding: 6px;
     }
 
-    .spot-face {
+    html.letter-page .spot-face {
       border-radius: 11px;
     }
 
-    .spot-photo {
+    html.letter-page .spot-photo {
       border-radius: 7px;
     }
 
-    .spot-body {
+    html.letter-page .spot-body {
       padding: 9px 4px 4px;
     }
 
-    .spot-name {
+    html.letter-page .spot-name {
       font-size: 1.15rem;
     }
 
-    .spot-name--small {
+    html.letter-page .spot-name--small {
       font-size: 0.95rem;
     }
 
-    .spot-meta {
+    html.letter-page .spot-meta {
       font-size: 0.72rem;
     }
 
-    .spot-badge {
+    html.letter-page .spot-badge {
       top: 7px;
       right: 7px;
       font-size: 0.8rem;
       padding: 3px 8px 4px;
     }
 
-    .spot-back {
+    html.letter-page .spot-back {
       padding: 16px 12px;
       gap: 10px;
     }
 
-    .spot-memo {
+    html.letter-page .spot-memo {
       font-size: 1.3rem;
     }
 
-    .spot-link {
+    html.letter-page .spot-link {
       font-size: 0.75rem;
       padding: 6px 10px;
     }
@@ -924,7 +1077,7 @@ const { chapters } = Astro.props;
 
   /* ---- Resistance hint --------------------------------------------- */
 
-  .gate-hint {
+  html.letter-page .gate-hint {
     --p: 0;
     position: fixed;
     left: 50%;
@@ -942,26 +1095,26 @@ const { chapters } = Astro.props;
       transform 0.3s ease;
   }
 
-  .gate-hint.is-resting,
-  .gate-hint.is-pulling {
+  html.letter-page .gate-hint.is-resting,
+  html.letter-page .gate-hint.is-pulling {
     opacity: 1;
     transform: translateX(-50%);
   }
 
-  .gate-hint-text {
+  html.letter-page .gate-hint-text {
     font-family: "Instrument Serif", Georgia, serif;
     font-style: italic;
     font-size: 1.125rem;
     color: #525252;
   }
 
-  .gate-hint-text::after {
+  html.letter-page .gate-hint-text::after {
     content: " ↓";
     display: inline-block;
     animation: hint-bob 1.4s ease-in-out infinite;
   }
 
-  .gate-hint-bar {
+  html.letter-page .gate-hint-bar {
     width: 64px;
     height: 3px;
     border-radius: 999px;
@@ -969,7 +1122,7 @@ const { chapters } = Astro.props;
     overflow: hidden;
   }
 
-  .gate-hint-bar > span {
+  html.letter-page .gate-hint-bar > span {
     display: block;
     height: 100%;
     width: 100%;
@@ -987,7 +1140,7 @@ const { chapters } = Astro.props;
 
   /* ---- Photo lightbox ---------------------------------------------- */
 
-  .snap-dialog {
+  html.letter-page .snap-dialog {
     border: 0;
     padding: 0;
     background: transparent;
@@ -996,12 +1149,12 @@ const { chapters } = Astro.props;
     overflow: visible;
   }
 
-  .snap-dialog::backdrop {
+  html.letter-page .snap-dialog::backdrop {
     background: rgb(10 10 10 / 0.45);
     backdrop-filter: blur(3px);
   }
 
-  .snap-dialog img {
+  html.letter-page .snap-dialog img {
     display: block;
     max-width: 100%;
     max-height: 88dvh;
@@ -1012,7 +1165,7 @@ const { chapters } = Astro.props;
     box-sizing: border-box;
   }
 
-  .snap-dialog-close {
+  html.letter-page .snap-dialog-close {
     position: absolute;
     top: -14px;
     right: -14px;
@@ -1029,20 +1182,20 @@ const { chapters } = Astro.props;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :global(html.chapters-js) .chapter-head > *,
-    .spot,
-    .spot-inner,
-    .snap {
+    html.letter-page.chapters-js .chapter-head > *,
+    html.letter-page .spot,
+    html.letter-page .spot-inner,
+    html.letter-page .snap {
       transition: none;
     }
 
-    :global(html.chapters-js) .chapter.is-entered .table.is-scattered .snap,
-    :global(html.chapters-js) .chapter.is-entered .spot {
+    html.letter-page.chapters-js .chapter.is-entered .table.is-scattered .snap,
+    html.letter-page.chapters-js .chapter.is-entered .spot {
       animation: none;
       opacity: 1;
     }
 
-    .gate-hint-text::after {
+    html.letter-page .gate-hint-text::after {
       animation: none;
     }
   }

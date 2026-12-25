@@ -4,81 +4,7 @@ pubDate: 2026-12-25
 unlisted: true
 layout: letter
 photoVault: "/lyss/photos/"
-chapters:
-  - kind: title
-    title: "ok ok quick updates"
-    subtitle: "you didn’t see my blonde hair"
-  - kind: photos
-    title: "omg like i wish you were here"
-    photos:
-      - "/lyss/wish/1.jpg"
-      - "/lyss/wish/2.jpg"
-      - "/lyss/wish/3.jpg"
-      - "/lyss/wish/4.jpg"
-      - "/lyss/wish/5.jpg"
-      - "/lyss/wish/6.jpg"
-  - kind: places
-    title: "ok babes so if we go to france ever these are the spotssssssss"
-    subtitle: "c’est le moment d’apprendre le français"
-    places:
-      - name: "ChoCho"
-        meta: "restaurant · paris 10e"
-        url: "https://maps.app.goo.gl/afvixEs97QUNkTBA6"
-        image: "/lyss/france/01.jpg"
-      - name: "Ostra"
-        meta: "restaurant · paris 5e"
-        url: "https://maps.app.goo.gl/BQkP2SqQvxqFLWJ36"
-        image: "/lyss/france/02.jpg"
-      - name: "La Mandragore"
-        meta: "jeweler · paris 11e"
-        url: "https://maps.app.goo.gl/MUrxv4mk62GTMyUN6"
-        image: "/lyss/france/03.jpg"
-        memo: "absolutely beautiful jewelry"
-      - name: "Panic Room"
-        meta: "bar · paris 11e"
-        url: "https://maps.app.goo.gl/AGUkskUous1TkBLB9"
-        image: "/lyss/france/04.jpg"
-      - name: "Les Disquaires"
-        meta: "cocktail bar · paris 11e"
-        url: "https://maps.app.goo.gl/N7ZyUqYdumCDFYNz7"
-        image: "/lyss/france/05.jpg"
-      - name: "La Station - Gare des mines"
-        meta: "live music venue · paris 18e"
-        url: "https://maps.app.goo.gl/LzK5Q5juJ4V8jyGX8"
-        image: "/lyss/france/06.jpg"
-      - name: "Essaim"
-        meta: "night club · paris 10e"
-        url: "https://maps.app.goo.gl/xunrn8c2WsK2eyBy5"
-        image: "/lyss/france/07.jpg"
-      - name: "Rex Club"
-        meta: "club · paris 2e"
-        url: "https://maps.app.goo.gl/L4L87ZHy18yjErEw5"
-        image: "/lyss/france/08.jpg"
-      - name: "Strasbourg"
-        meta: "city"
-        url: "https://maps.app.goo.gl/R8Gg2DdsvU6yyUhc8"
-        image: "/lyss/france/09.jpg"
-        memo: "overall just a fun area to be around"
-      - name: "Le Cancan Pigalle"
-        meta: "restaurant · paris 9e"
-        url: "https://maps.app.goo.gl/ADBKgLjo8xeNt4jC8"
-        image: "/lyss/france/10.jpg"
-      - name: "Le Biscornu"
-        meta: "cocktail bar · paris 2e"
-        url: "https://maps.app.goo.gl/HH9DiAHvAaGR3ReXA"
-        image: "/lyss/france/11.jpg"
-      - name: "Ojii"
-        meta: "japanese restaurant · paris 7e"
-        url: "https://maps.app.goo.gl/rVZ7pz443Hf5VwYQ6"
-        image: "/lyss/france/12.jpg"
-      - name: "Terrah"
-        meta: "espresso bar · paris 11e"
-        url: "https://maps.app.goo.gl/2ctiWDViX6T4XuAe8"
-        image: "/lyss/france/13.jpg"
-      - name: "Le P'tit Garage"
-        meta: "bar · paris 11e"
-        url: "https://maps.app.goo.gl/rXif6bu7Xy3symg99"
-        image: "/lyss/france/14.jpg"
+vaultChapters: true
 tweet:
   url: "https://x.com/ifuliedownhere/status/2135956533569880312"
   author: "𝓚"
@@ -108,7 +34,7 @@ tweet:
 
 hola babes,
 
-I’m so sorry that I’ve dropped the ball on communication. It’s a constant reminder anytime I walk past your old place to the bus for work, but ironically it kinda creates a headspace where I’m thinking about Lyss a lot, and it actively affects my decisions. The amount of times I’ve said in my head “what would Lyss tell me” has made me believe I’ve actively changed my mindset and actively improved my behavior for the greater good.
+I’m so sorry that I’ve dropped the ball on communication. It’s a constant reminder anytime I walk past your old place to the bus for work, but ironically it kinda creates a headspace where you’re in my mind a lot, and it actively affects my decisions. The amount of times I’ve said in my head “what would Lyss tell me” has actively affected my thinking in situations. I do remember your look when I do something you don’t agree with, and it’s been <b class="censor">fucking</b> great just remembering that and making the right choice.
 
 <button type="button" class="polaroid polaroid--right" data-photo="1" style="--tilt:4deg; --dy:0px; --blur:url(/lyss/photos/1-blur.jpg)"></button>I hope Paraguay is everything you hoped for and more. I’m so proud of you, and I constantly think of “what would Lyss say to me” for so many things. When you first told me about it, the light in your eyes made me so <b class="censor">fucking</b> proud to see you take such a step up. <button type="button" class="polaroid polaroid--left" data-photo="2" style="--tilt:-5deg; --dy:6px; --blur:url(/lyss/photos/2-blur.jpg)"></button>This year has been a wild ride, up and down. While we’ve gone through rough patches, I think I’m just so lucky to have a person like you in my life, someone I’m able to grow with, alongside the support of the people I love. Through all of it, <strong class="squiggle">I’m just really grateful to have you in my life and to have the absolutely unique experience of getting to know you.</strong>
 

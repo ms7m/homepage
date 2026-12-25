@@ -15,36 +15,9 @@ const posts = defineCollection({
     layout: z.enum(["post", "letter"]).default("post"),
     // Letter layout: folder with encrypted polaroid photos (see scripts/encrypt-photos.mjs).
     photoVault: z.string().optional(),
-    // Letter layout: full-screen sections after the letter, entered with a bit
-    // of scroll resistance (see components/LetterChapters.astro).
-    chapters: z
-      .array(
-        z.discriminatedUnion("kind", [
-          z.object({ kind: z.literal("title"), title: z.string(), subtitle: z.string().optional() }),
-          z.object({
-            kind: z.literal("photos"),
-            title: z.string(),
-            subtitle: z.string().optional(),
-            photos: z.array(z.string()),
-          }),
-          z.object({
-            kind: z.literal("places"),
-            title: z.string(),
-            subtitle: z.string().optional(),
-            places: z.array(
-              z.object({
-                name: z.string(),
-                meta: z.string(),
-                url: z.string().url(),
-                image: z.string(),
-                // A note on the back of the card; tapping the card flips it.
-                memo: z.string().optional(),
-              }),
-            ),
-          }),
-        ]),
-      )
-      .default([]),
+    // Letter layout: the photo vault also holds locked sections that follow
+    // the letter (see components/LetterChapters.astro, scripts/encrypt-lyss.mjs).
+    vaultChapters: z.boolean().default(false),
     // Static link card for a tweet, shown at the end of a letter. Static on
     // purpose: no X embed script, so visits aren't reported to X.
     tweet: z
