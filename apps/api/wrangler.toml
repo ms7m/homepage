@@ -29,3 +29,5 @@ globs = ["**/*.md"]
 # LASTFM_USER
 # R2_PUBLIC_URL
 # SOUNDCLOUD_CLIENT_ID
+# LYSS_BIRTHDAY   (YYYY-MM-DD, unlocks the /lyss photos)
+# LYSS_PHOTO_KEY  (base64 AES-256 key the /lyss photos are encrypted with)

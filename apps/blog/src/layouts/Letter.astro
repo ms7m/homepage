@@ -15,9 +15,12 @@ interface Props {
     date: Date;
     images: string[];
   };
+  /** Folder with encrypted polaroid photos (manifest.json + <n>.bin). */
+  photoVault?: string;
 }
 
-const { title, unlisted = false, tweet } = Astro.props;
+const { title, unlisted = false, tweet, photoVault } = Astro.props;
+const unlockUrl = import.meta.env.PUBLIC_PHOTO_UNLOCK_URL ?? "https://api.mikka.link/photo-unlock";
 const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   year: "numeric",
   month: "long",
@@ -39,7 +42,7 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   <body>
     <main>
       <h1>{title}</h1>
-      <div class="letter">
+      <div class="letter" data-photo-vault={photoVault}>
         <slot />
       </div>
       {tweet && (
@@ -83,6 +86,26 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
         </figure>
       )}
     </main>
+    {photoVault && (
+      <>
+        <dialog class="unlock-dialog" aria-labelledby="unlock-title" data-unlock-url={unlockUrl}>
+          <form method="dialog" class="unlock-form" data-unlock-form>
+            <h2 id="unlock-title">These are locked</h2>
+            <label for="unlock-date">Whose birthday opens them? Enter it here.</label>
+            <input id="unlock-date" name="date" type="date" required autocomplete="off" />
+            <p class="unlock-error" data-unlock-error role="alert" hidden>Not quite. Try again.</p>
+            <div class="unlock-actions">
+              <button type="button" class="unlock-cancel" data-unlock-cancel>Not now</button>
+              <button type="submit" class="unlock-submit" data-unlock-submit>Unlock</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog class="photo-dialog" aria-label="Photo">
+          <button type="button" class="photo-dialog-close" data-photo-close aria-label="Close">×</button>
+          <img data-photo-large alt="" />
+        </dialog>
+      </>
+    )}
     <script>
       for (const root of document.querySelectorAll<HTMLElement>("[data-slideshow]")) {
         const track = root.querySelector<HTMLElement>(".slides")!;
@@ -105,6 +128,162 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
           if (e.key === "ArrowLeft") { e.preventDefault(); go(current() - 1); }
           if (e.key === "ArrowRight") { e.preventDefault(); go(current() + 1); }
         });
+      }
+    </script>
+    <script>
+      // Polaroids: the photos are AES-GCM encrypted with a
+      // random key. mikka-api hands the key over for the right birthday.
+      const vault = document.querySelector<HTMLElement>("[data-photo-vault]")?.dataset.photoVault;
+      const polaroids = Array.from(document.querySelectorAll<HTMLButtonElement>(".polaroid"));
+      const unlockDialog = document.querySelector<HTMLDialogElement>(".unlock-dialog");
+      const photoDialog = document.querySelector<HTMLDialogElement>(".photo-dialog");
+
+      if (vault && polaroids.length && unlockDialog && photoDialog) {
+        const form = unlockDialog.querySelector<HTMLFormElement>("[data-unlock-form]")!;
+        const input = form.querySelector<HTMLInputElement>("input")!;
+        const error = form.querySelector<HTMLElement>("[data-unlock-error]")!;
+        const submit = form.querySelector<HTMLButtonElement>("[data-unlock-submit]")!;
+        const largeImg = photoDialog.querySelector<HTMLImageElement>("[data-photo-large]")!;
+        const STORE = `photo-vault:${vault}`;
+        const UNLOCK_URL = unlockDialog.dataset.unlockUrl!;
+        const urls = new Map<string, string>();
+        let unlocked = false;
+
+        const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+        type Result = { ok: true; key: string } | { ok: false; message: string };
+
+        // The worker checks the birthday and, if it is right, returns the AES
+        // key. Wrong guesses are rate limited there, so dates can't be brute-forced.
+        async function askForKey(date: string): Promise<Result> {
+          let res: Response;
+          try {
+            res = await fetch(UNLOCK_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ date }),
+            });
+          } catch {
+            return { ok: false, message: "Couldn’t reach the server. Try again in a bit." };
+          }
+          const body = await res.json().catch(() => ({}));
+          if (res.ok && typeof body.key === "string") return { ok: true, key: body.key };
+          if (res.status === 429) {
+            const mins = Math.max(1, Math.ceil((body.retryAfter ?? 3600) / 60));
+            return { ok: false, message: `Too many tries. Wait ${mins} minute${mins === 1 ? "" : "s"}.` };
+          }
+          if (res.status === 401) {
+            const left = body.remaining;
+            return {
+              ok: false,
+              message:
+                typeof left === "number" && left <= 2
+                  ? `Not quite. ${left} ${left === 1 ? "try" : "tries"} left for now.`
+                  : "Not quite. Try again.",
+            };
+          }
+          return { ok: false, message: "Something went wrong. Try again in a bit." };
+        }
+
+        async function decryptAll(rawKey: string): Promise<boolean> {
+          const key = await crypto.subtle.importKey("raw", b64(rawKey), "AES-GCM", false, ["decrypt"]);
+          const manifest = await (await fetch(`${vault}manifest.json`)).json();
+          const ns: number[] = manifest.photos.map((p: { n: number }) => p.n);
+          try {
+            await Promise.all(
+              ns.map(async (n) => {
+                const buf = new Uint8Array(await (await fetch(`${vault}${n}.bin`)).arrayBuffer());
+                const plain = await crypto.subtle.decrypt(
+                  { name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12),
+                );
+                urls.set(String(n), URL.createObjectURL(new Blob([plain], { type: "image/jpeg" })));
+              }),
+            );
+            return true;
+          } catch {
+            return false;
+          }
+        }
+
+        function reveal() {
+          unlocked = true;
+          polaroids.forEach((el, i) => {
+            const url = urls.get(el.dataset.photo ?? "");
+            if (!url) return;
+            const img = document.createElement("img");
+            img.className = "polaroid-photo";
+            img.alt = "";
+            img.src = url;
+            img.addEventListener("load", () => {
+              setTimeout(() => el.classList.add("is-unlocked"), i * 90);
+            }, { once: true });
+            el.appendChild(img);
+            el.setAttribute("aria-label", "Photo. Tap to enlarge.");
+          });
+        }
+
+        function openUnlock() {
+          error.hidden = true;
+          input.value = "";
+          unlockDialog!.showModal();
+          input.focus();
+        }
+
+        const LOCK_SVG =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+        polaroids.forEach((el) => {
+          const lock = document.createElement("span");
+          lock.className = "polaroid-lock";
+          lock.innerHTML = LOCK_SVG;
+          el.prepend(lock);
+          el.setAttribute("aria-label", "Locked photo. Tap to unlock.");
+          el.addEventListener("click", () => {
+            if (!unlocked) return openUnlock();
+            const url = urls.get(el.dataset.photo ?? "");
+            if (!url) return;
+            largeImg.src = url;
+            photoDialog!.showModal();
+          });
+        });
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const date = input.value.trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            error.textContent = "Pick a date first.";
+            error.hidden = false;
+            return;
+          }
+          error.hidden = true;
+          submit.disabled = true;
+          submit.textContent = "Checking…";
+          const result = await askForKey(date);
+          const ok = result.ok && (await decryptAll(result.key).catch(() => false));
+          submit.disabled = false;
+          submit.textContent = "Unlock";
+          if (!ok) {
+            error.textContent = result.ok ? "Something went wrong. Try again in a bit." : result.message;
+            error.hidden = false;
+            input.select();
+            return;
+          }
+          sessionStorage.setItem(STORE, result.key);
+          unlockDialog!.close();
+          reveal();
+        });
+
+        unlockDialog.querySelector("[data-unlock-cancel]")!.addEventListener("click", () => unlockDialog!.close());
+        photoDialog.querySelector("[data-photo-close]")!.addEventListener("click", () => photoDialog!.close());
+        for (const d of [unlockDialog, photoDialog]) {
+          d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+        }
+
+        // Same tab, already unlocked: skip the prompt.
+        const remembered = sessionStorage.getItem(STORE);
+        if (remembered) {
+          decryptAll(remembered).then((ok) => (ok ? reveal() : sessionStorage.removeItem(STORE)));
+        }
       }
     </script>
   </body>
@@ -434,6 +613,328 @@ const tweetDate = tweet?.date.toLocaleDateString("en-US", {
   .letter-page .censor::selection {
     color: #0a0a0a;
     background: #0a0a0a;
+  }
+
+  /* ---- Polaroids scattered through the letter ------------------------ */
+
+  /* Contain the floats so the tweet card starts below the last photo. */
+  .letter-page .letter {
+    display: flow-root;
+  }
+
+  .letter-page .polaroid {
+    --w: 150px;
+    position: relative;
+    display: block;
+    width: var(--w);
+    margin: 0.35em 0 0.9em;
+    padding: 9px 9px 34px;
+    border: 0;
+    border-radius: 2px;
+    background: #fdfdfb;
+    box-shadow:
+      0 1px 1px rgb(0 0 0 / 0.08),
+      0 6px 14px -4px rgb(0 0 0 / 0.22),
+      0 18px 32px -18px rgb(0 0 0 / 0.25);
+    transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--tilt, 0deg));
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .letter-page .polaroid--left {
+    float: left;
+    clear: left;
+    margin-right: 1.4em;
+  }
+
+  .letter-page .polaroid--right {
+    float: right;
+    clear: right;
+    margin-left: 1.4em;
+  }
+
+  .letter-page .polaroid:hover {
+    transform: translate(var(--dx, 0), calc(var(--dy, 0px) - 3px)) rotate(calc(var(--tilt, 0deg) * 0.6));
+    box-shadow:
+      0 1px 1px rgb(0 0 0 / 0.08),
+      0 10px 20px -6px rgb(0 0 0 / 0.25),
+      0 24px 40px -20px rgb(0 0 0 / 0.3);
+  }
+
+  .letter-page .polaroid:active {
+    transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--tilt, 0deg)) scale(0.98);
+  }
+
+  .letter-page .polaroid:focus-visible {
+    outline: 2px solid #0a0a0a;
+    outline-offset: 4px;
+  }
+
+  /* Photo window: blurred preview while locked, real photo once unlocked. */
+  .letter-page .polaroid::before {
+    content: "";
+    display: block;
+    aspect-ratio: 3 / 4;
+    background: #d4d4d4 var(--blur) center / cover;
+    filter: blur(10px) saturate(1.1);
+    clip-path: inset(0);
+  }
+
+  .letter-page .polaroid-photo {
+    position: absolute;
+    top: 9px;
+    left: 9px;
+    width: calc(100% - 18px);
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    opacity: 0;
+    filter: blur(8px);
+    transition:
+      opacity 0.6s ease,
+      filter 0.8s ease;
+  }
+
+  .letter-page .polaroid.is-unlocked .polaroid-photo {
+    opacity: 1;
+    filter: none;
+  }
+
+  /* Lock badge + hint on the white strip. */
+  .letter-page .polaroid::after {
+    content: "tap to unlock";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 9px;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-style: italic;
+    font-size: 0.95rem;
+    line-height: 1;
+    color: #737373;
+    text-align: center;
+    transition: opacity 0.3s ease;
+  }
+
+  .letter-page .polaroid.is-unlocked::after {
+    opacity: 0;
+  }
+
+  .letter-page .polaroid-lock {
+    position: absolute;
+    top: calc(9px + (var(--w) - 18px) * 4 / 6 - 16px);
+    left: 50%;
+    width: 32px;
+    height: 32px;
+    margin-left: -16px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.85);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+    transition: opacity 0.3s ease;
+  }
+
+  .letter-page .polaroid-lock svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: #0a0a0a;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .letter-page .polaroid.is-unlocked .polaroid-lock {
+    opacity: 0;
+  }
+
+  /* Wide screens: let them hang off the text column, like prints dropped
+     on a table around the letter. */
+  @media (min-width: 1020px) {
+    .letter-page .polaroid {
+      --w: 178px;
+    }
+
+    .letter-page .polaroid--left {
+      margin-left: -96px;
+    }
+
+    .letter-page .polaroid--right {
+      margin-right: -96px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .letter-page .polaroid {
+      --w: 112px;
+      padding: 7px 7px 26px;
+    }
+
+    .letter-page .polaroid-photo {
+      top: 7px;
+      left: 7px;
+      width: calc(100% - 14px);
+    }
+
+    .letter-page .polaroid-lock {
+      top: calc(7px + (var(--w) - 14px) * 4 / 6 - 14px);
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+    }
+
+    .letter-page .polaroid::after {
+      bottom: 7px;
+      font-size: 0.8rem;
+    }
+
+    .letter-page .polaroid--left {
+      margin-right: 1em;
+    }
+
+    .letter-page .polaroid--right {
+      margin-left: 1em;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter-page .polaroid,
+    .letter-page .polaroid-photo {
+      transition: none;
+    }
+  }
+
+  /* ---- Unlock + enlarge dialogs -------------------------------------- */
+
+  .letter-page dialog {
+    border: 0;
+    padding: 0;
+    color: #0a0a0a;
+    background: transparent;
+  }
+
+  .letter-page dialog::backdrop {
+    background: rgb(10 10 10 / 0.45);
+    backdrop-filter: blur(3px);
+  }
+
+  .letter-page .unlock-form {
+    width: min(340px, calc(100vw - 40px));
+    padding: 24px;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-family: "Inter Variable", system-ui, sans-serif;
+  }
+
+  .letter-page .unlock-form h2 {
+    margin: 0;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-weight: 400;
+    font-size: 1.75rem;
+    line-height: 1.1;
+  }
+
+  .letter-page .unlock-form label {
+    font-size: 0.9375rem;
+    color: #404040;
+  }
+
+  .letter-page .unlock-form input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #d4d4d4;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 1rem;
+    color: #0a0a0a;
+    background: #fff;
+  }
+
+  .letter-page .unlock-form input:focus-visible {
+    outline: 2px solid #0a0a0a;
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+
+  .letter-page .unlock-error {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #b91c1c;
+  }
+
+  .letter-page .unlock-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .letter-page .unlock-actions button {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+
+  .letter-page .unlock-cancel {
+    border: 1px solid #e5e5e5;
+    background: #fff;
+    color: #404040;
+  }
+
+  .letter-page .unlock-submit {
+    border: 1px solid #0a0a0a;
+    background: #0a0a0a;
+    color: #fff;
+  }
+
+  .letter-page .unlock-submit:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
+  .letter-page .photo-dialog {
+    max-width: min(92vw, 640px);
+    max-height: 92dvh;
+    overflow: visible;
+  }
+
+  .letter-page .photo-dialog img {
+    display: block;
+    max-width: 100%;
+    max-height: 88dvh;
+    padding: 12px 12px 44px;
+    background: #fdfdfb;
+    border-radius: 3px;
+    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
+  }
+
+  .letter-page .photo-dialog-close {
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: #0a0a0a;
+    font-size: 1.375rem;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
   }
 
   /* Inline image used like an emoji inside letter text. */

@@ -13,6 +13,8 @@ const posts = defineCollection({
     unlisted: z.boolean().default(false),
     // "letter" renders with the minimal Letter layout (title + text only).
     layout: z.enum(["post", "letter"]).default("post"),
+    // Letter layout: folder with encrypted polaroid photos (see scripts/encrypt-photos.mjs).
+    photoVault: z.string().optional(),
     // Static link card for a tweet, shown at the end of a letter. Static on
     // purpose: no X embed script, so visits aren't reported to X.
     tweet: z

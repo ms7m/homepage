@@ -3,6 +3,7 @@ import { handleLastFm } from "./routes/lastfm";
 import { handleAbout } from "./routes/about";
 import { handleWebhook } from "./routes/webhook";
 import { handleAlbums } from "./routes/albums";
+import { handlePhotoUnlock } from "./routes/photo-unlock";
 
 export interface Env {
   ALBUMS: KVNamespace;
@@ -16,6 +17,8 @@ export interface Env {
   LASTFM_USER: string;
   R2_PUBLIC_URL: string;
   SOUNDCLOUD_CLIENT_ID: string;
+  LYSS_BIRTHDAY?: string;
+  LYSS_PHOTO_KEY?: string;
 }
 
 const ALLOWED_ORIGINS = [
@@ -26,7 +29,9 @@ const ALLOWED_ORIGINS = [
 
 function corsHeaders(origin: string): Record<string, string> {
   const allowed =
-    ALLOWED_ORIGINS.includes(origin) || origin.endsWith(".pages.dev");
+    ALLOWED_ORIGINS.includes(origin) ||
+    origin.endsWith(".pages.dev") ||
+    origin.startsWith("http://localhost:");
   return {
     "Access-Control-Allow-Origin": allowed ? origin : "",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -54,6 +59,8 @@ export default {
       response = await handleAbout();
     } else if (path === "/albums" && request.method === "GET") {
       response = await handleAlbums(request, env);
+    } else if (path === "/photo-unlock" && request.method === "POST") {
+      response = await handlePhotoUnlock(request, env);
     } else if (path === "/webhook" && request.method === "POST") {
       response = await handleWebhook(request, env);
     } else {

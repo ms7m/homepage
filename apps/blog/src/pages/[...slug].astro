@@ -18,7 +18,7 @@ const { Content } = await post.render();
 ---
 
 {post.data.layout === "letter" ? (
-  <Letter title={post.data.title} unlisted={post.data.unlisted} tweet={post.data.tweet}>
+  <Letter title={post.data.title} unlisted={post.data.unlisted} tweet={post.data.tweet} photoVault={post.data.photoVault}>
     <Content />
   </Letter>
 ) : (
