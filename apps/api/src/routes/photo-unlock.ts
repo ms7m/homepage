@@ -4,11 +4,13 @@ import type { Env } from "../index";
 // for the right birthday. The check lives here (not in the page) so nobody can
 // try every date offline: wrong guesses are capped per IP and in total.
 //
-// Secrets: LYSS_BIRTHDAY (YYYY-MM-DD) and LYSS_PHOTO_KEY (base64, 32 bytes).
+// Secrets: LYSS_BIRTHDAY and LYSS_PHOTO_KEY (base64, 32 bytes).
+// LYSS_BIRTHDAY is either an exact date ("YYYY-MM-DD") or a month-day range
+// that ignores the year ("MM-DD..MM-DD", e.g. "10-10..10-13").
 
 const IP_LIMIT = 5; // wrong guesses per IP per window
 const IP_WINDOW_SECONDS = 60 * 60;
-const GLOBAL_LIMIT = 60; // wrong guesses from everyone per window
+const GLOBAL_LIMIT = 40; // wrong guesses from everyone per window
 const GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -16,6 +18,15 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra },
   });
+
+function matches(date: string, rule: string): boolean {
+  const range = rule.match(/^(\d{2}-\d{2})\.\.(\d{2}-\d{2})$/);
+  if (range) {
+    const md = date.slice(5); // "MM-DD"
+    return md >= range[1] && md <= range[2];
+  }
+  return date === rule;
+}
 
 async function sha256(text: string): Promise<ArrayBuffer> {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -71,13 +82,7 @@ export async function handlePhotoUnlock(request: Request, env: Env): Promise<Res
     return json({ error: "too_many", retryAfter: wait }, 429, { "Retry-After": String(wait) });
   }
 
-  // Compare digests so the comparison takes the same time for any input.
-  const [a, b] = await Promise.all([sha256(date), sha256(birthday)]);
-  const x = new Uint8Array(a);
-  const y = new Uint8Array(b);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  const ok = diff === 0;
+  const ok = matches(date, birthday);
   if (ok) return json({ key: photoKey });
 
   const [ipNext] = await Promise.all([
